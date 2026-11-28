@@ -384,4 +384,16 @@ public class TranscriptPostProcessorTests
             Assert.True(TranscriptPostProcessor.TermSimilarity(heard, term) <= Threshold - 0.05, $"{heard} -> {term}");
         }
     }
+
+    // MARK: Swiss spelling
+
+    [Fact]
+    public void SwissSpellingReplacesSharpS()
+    {
+        var swiss = new TranscriptPostProcessor { CorrectCustomTerms = false, SwissSpelling = true };
+        Assert.Equal("Grüsse von der Strasse, ausser es ist zu gross.", swiss.Process("Grüße von der Straße, außer es ist zu groß."));
+        Assert.Equal("STRASSE", TranscriptPostProcessor.ToSwissSpelling("STRAẞE"));
+        var standard = new TranscriptPostProcessor { CorrectCustomTerms = false };
+        Assert.Equal("Grüße von der Straße.", standard.Process("Grüße von der Straße."));
+    }
 }

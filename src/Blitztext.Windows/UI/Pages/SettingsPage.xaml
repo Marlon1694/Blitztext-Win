@@ -544,6 +544,8 @@
                         <StackPanel>
                             <CheckBox Style="{StaticResource ToggleSwitch}" Content="„Äh“ und „ähm“ entfernen" IsChecked="{Binding RemoveFillerWords, Mode=TwoWay}" />
                             <TextBlock Style="{StaticResource Desc}" Text="Entfernt Verzögerungslaute. Wörter wie „um“ (um 10 Uhr) oder „eh“ bleiben." />
+                            <CheckBox Style="{StaticResource ToggleSwitch}" Content="Schweizer Rechtschreibung" IsChecked="{Binding SwissSpelling, Mode=TwoWay}" Margin="0,14,0,0" />
+                            <TextBlock Style="{StaticResource Desc}" Text="Schreibt „ss“ statt „ß“, in allen Modi." />
                             <TextBlock Text="Hauptsprache der Diktate" Style="{StaticResource FieldLabel}" />
                             <ListBox Style="{StaticResource Segmented}" ItemsSource="{x:Static ui:SettingsViewModel.Languages}" SelectedValue="{Binding Language, Mode=TwoWay}" />
                             <TextBlock Style="{StaticResource Desc}" Margin="0,6,0,14" Text="Bestimmt nur, welche Füllwörter gelten. Die Spracherkennung erkennt die Sprache jedes Diktats selbst." />

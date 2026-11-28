@@ -119,7 +119,9 @@ public sealed partial class AudioFileController(AppState appState) : ObservableO
         {
             var rewritten = await appState.Rewriter.RewriteAsync(_transcript, appState.Instruction(newMode), cancel.Token);
             if (cancel.IsCancellationRequested) return;
-            Finish(TranscriptionQualityService.CleanedTranscript(rewritten), newMode);
+            var text = TranscriptionQualityService.CleanedTranscript(rewritten);
+            if (appState.Settings.SwissSpellingEnabled) text = TranscriptPostProcessor.ToSwissSpelling(text);
+            Finish(text, newMode);
         }
         catch (OperationCanceledException)
         {

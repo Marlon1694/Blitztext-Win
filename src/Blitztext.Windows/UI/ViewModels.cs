@@ -713,6 +713,12 @@ public sealed class SettingsViewModel : PageModel
         set => App.UpdateSettings(s => s.App.RemoveFillerWordsEnabled = value);
     }
 
+    public bool SwissSpelling
+    {
+        get => App.Settings.SwissSpellingEnabled;
+        set => App.UpdateSettings(s => s.App.SwissSpellingEnabled = value);
+    }
+
     public static IReadOnlyList<Option> Languages { get; } =
     [
         new Option("Deutsch", "de"),

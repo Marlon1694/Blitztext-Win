@@ -283,6 +283,7 @@ public sealed partial class AppState : ObservableObject
         Replacements = TextImprovementSettings.Replacements.ToList(),
         CorrectCustomTerms = Settings.CorrectCustomTermsEnabled,
         RemoveFillerWords = Settings.RemoveFillerWordsEnabled,
+        SwissSpelling = Settings.SwissSpellingEnabled,
         Language = TranscriptionSettings.Language,
         IsDictionaryWord = DictionaryWordChecker.Shared.IsKnownWord,
     };
