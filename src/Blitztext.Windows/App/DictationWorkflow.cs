@@ -205,6 +205,7 @@ public sealed partial class DictationWorkflow : ObservableObject
                 var instruction = ModePrompts.WithFieldContext(_context.Instruction(type), _context.FieldContext());
                 var rewritten = await _context.Rewriter.RewriteAsync(processed, instruction, cancel.Token);
                 result = TranscriptionQualityService.CleanedTranscript(rewritten);
+                if (_context.PostProcessor.SwissSpelling) result = TranscriptPostProcessor.ToSwissSpelling(result);
                 if (result.Length == 0 || result == ModePrompts.NothingRecognizedMarker)
                 {
                     Phase = new WorkflowPhase.Error(NothingRecognized);

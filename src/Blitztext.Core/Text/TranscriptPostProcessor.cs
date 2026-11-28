@@ -24,6 +24,8 @@ public sealed class TranscriptPostProcessor
     public IReadOnlyList<TermReplacement> Replacements { get; set; } = [];
     public bool CorrectCustomTerms { get; init; } = true;
     public bool RemoveFillerWords { get; init; } = true;
+    /// <summary>Swiss spelling: every "ß" becomes "ss" (and "ẞ" becomes "SS").</summary>
+    public bool SwissSpelling { get; init; }
     public string Language { get; set; } = "de";
 
     /// <summary>
@@ -52,8 +54,15 @@ public sealed class TranscriptPostProcessor
         {
             result = ApplyCustomTerms(result, CustomTerms, CorrectionThreshold, IsDictionaryWord);
         }
-        return Normalize(result, text);
+        result = Normalize(result, text);
+        return SwissSpelling ? ToSwissSpelling(result) : result;
     }
+
+    // MARK: - Swiss Spelling
+
+    /// <summary>Writes "ss" for every "ß" and "SS" for every capital "ẞ", as Swiss German does.</summary>
+    public static string ToSwissSpelling(string text) =>
+        text.Contains('ß') || text.Contains('ẞ') ? text.Replace("ß", "ss").Replace("ẞ", "SS") : text;
 
     // MARK: - Replacements
 

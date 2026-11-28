@@ -85,6 +85,8 @@ public sealed class AppSettings
     public bool RestoreClipboardAfterPaste { get; set; } = true;
     public bool CorrectCustomTermsEnabled { get; set; } = true;
     public bool RemoveFillerWordsEnabled { get; set; } = true;
+    /// <summary>Swiss spelling: "ss" instead of "ß" in every mode.</summary>
+    public bool SwissSpellingEnabled { get; set; }
     public HistoryRetention HistoryRetention { get; set; } = HistoryRetention.Day;
     /// <summary><c>WhatsNew.Version</c> the user already confirmed; null before the first note.</summary>
     public string? LastSeenWhatsNewVersion { get; set; }
