@@ -9,6 +9,22 @@ namespace Blitztext.Core.Text;
 /// </summary>
 public static class InsertionFitter
 {
+    /// <summary>
+    /// Leaves room to keep typing after a dictation at a known field end. The read has to show
+    /// text before the cursor: an app that reports an empty value for a field that has text
+    /// looks the same as an empty field, and guessing there puts a space into the middle of it.
+    /// Pass null for <paramref name="textBefore"/> when the field could not be read.
+    /// </summary>
+    public static string AppendingSpaceAtFieldEnd(string text, string? textBefore, string selectedText, string textAfter)
+    {
+        if (string.IsNullOrEmpty(textBefore) || textAfter.Length > 0 || selectedText.Length > 0
+            || text.Length == 0 || char.IsWhiteSpace(text[^1]))
+        {
+            return text;
+        }
+        return text + " ";
+    }
+
     public static string Fit(string text, string before, string after)
     {
         var result = text.Trim();
@@ -118,7 +134,7 @@ public static class InsertionFitter
 
     private static string UppercasingFirstLetter(string text)
     {
-        if (text.Length == 0 || !TextChars.IsLowercaseLetter(text[0])) return text;
+        if (text.Length == 0 || !TextChars.IsLowercaseLetter(text, 0)) return text;
         return TextChars.UppercaseFirst(text);
     }
 

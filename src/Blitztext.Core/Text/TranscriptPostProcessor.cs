@@ -7,7 +7,8 @@ namespace Blitztext.Core.Text;
 // Local cleanup of a raw transcript before it is pasted or handed to a language model.
 //
 // Order matters: hesitation sounds go first so they can never be read as part of a term,
-// then the user's fixed replacements, then words that clearly mean one of the user's
+// then the user's fixed replacements, then dictated e-mail addresses, German times and
+// number words, then words that clearly mean one of the user's
 // custom terms get the user's spelling, and finally stutters and stray punctuation are
 // tidied. Everything runs on the device in plain string code and only touches the words
 // it changes; spacing and line breaks elsewhere stay exactly as dictated.
@@ -37,22 +38,50 @@ public sealed class TranscriptPostProcessor
     /// <summary>Returns true when a single word is a correctly spelled dictionary word.</summary>
     public Func<string, bool> IsDictionaryWord { get; set; } = _ => false;
 
+    /// <summary>Swiss spelling ("ss", 12’500, CHF 23.50, «…») as the very last step.</summary>
+    public bool SwissSpelling { get; init; }
+
     public static readonly TranscriptPostProcessor PassThrough = new() { CorrectCustomTerms = false, RemoveFillerWords = false };
 
     public string Process(string text)
     {
+        // One language for every step below: the setting, or with "Automatisch erkennen" the
+        // language of this transcript. Resolved once, so no step can miss it.
+        var language = ResolvedLanguage(Language, text);
         var result = text;
         if (RemoveFillerWords)
         {
-            result = RemoveFillers(result, Language);
+            result = RemoveFillers(result, language);
         }
         // Fixed rules first, so the fuzzy matcher sees the intended spelling.
         result = ApplyReplacements(Replacements, result);
+        // Addresses before the fuzzy matcher, which then leaves them alone: an address is
+        // exact, a similar-sounding term would send the mail somewhere else.
+        result = SpokenEmailAddress.Format(result);
+        // "16 Uhr 45" -> "16:45 Uhr", German only.
+        result = SpokenTime.Format(result, language);
+        // "zwanzig Euro" -> "20 Euro", German only and before the Swiss grouping at the end.
+        result = SpokenNumbers.Format(result, language);
         if (CorrectCustomTerms)
         {
             result = ApplyCustomTerms(result, CustomTerms, CorrectionThreshold, IsDictionaryWord);
         }
-        return Normalize(result, text);
+        var normalized = Normalize(result, text);
+        return SwissSpelling ? Text.SwissSpelling.Apply(normalized) : normalized;
+    }
+
+    /// <summary>The language setting that means "detect per transcript".</summary>
+    public const string AutomaticLanguage = "auto";
+
+    /// <summary>
+    /// The language code the language-dependent steps work with: the setting as given, or for
+    /// <see cref="AutomaticLanguage"/> "en" when the text is English, "de" otherwise. Only these
+    /// two have rules of their own.
+    /// </summary>
+    public static string ResolvedLanguage(string language, string text)
+    {
+        var code = new string(language.ToLowerInvariant().TakeWhile(char.IsLetter).ToArray());
+        return code == AutomaticLanguage ? LanguageGuess.Code(text) : language;
     }
 
     // MARK: - Replacements
@@ -61,6 +90,8 @@ public sealed class TranscriptPostProcessor
     /// Case-insensitive, whole words only; spaces and hyphens between the spoken words
     /// may vary ("n acht n", "N-acht-N"). Longer rules win over shorter overlapping ones.
     /// </summary>
+    private static readonly Regex SharpS = new("ß|ẞ|ss", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     public static string ApplyReplacements(IEnumerable<TermReplacement> replacements, string text)
     {
         var rules = replacements
@@ -76,6 +107,8 @@ public sealed class TranscriptPostProcessor
             var words = Regex.Split(rule.Spoken, @"[\s\-]+")
                 .Where(w => w.Length > 0)
                 .Select(Regex.Escape)
+                // Case-insensitive like Swift: "Straße" also matches "STRASSE" and the other way round.
+                .Select(w => SharpS.Replace(w, m => m.Value.Length == 1 ? "(?:ß|ẞ|ss)" : "(?:ss|ß|ẞ)"))
                 .ToList();
             if (words.Count == 0) continue;
             var pattern = @"(?<![\p{L}\p{N}])" + string.Join(@"[\s\-]+", words) + @"(?![\p{L}\p{N}])";
@@ -116,7 +149,9 @@ public sealed class TranscriptPostProcessor
         var matcher = new TermMatcher(customTerms);
         if (matcher.IsEmpty) return text;
         var tokens = Tokenize(text);
-        var keys = tokens.Select(t => MatchKey(text.AsSpan(t.CoreStart, t.CoreEnd - t.CoreStart))).ToList();
+        // E-mail addresses get no key, so no term ever replaces one.
+        var keys = tokens.Select(t => text.AsSpan(t.CoreStart, t.CoreEnd - t.CoreStart).Contains('@')
+            ? [] : MatchKey(text.AsSpan(t.CoreStart, t.CoreEnd - t.CoreStart))).ToList();
 
         var candidates = new List<TermCandidate>();
         for (var first = 0; first < tokens.Count; first++)
@@ -609,7 +644,8 @@ public sealed class TranscriptPostProcessor
     /// </summary>
     public static string RemoveFillers(string text, string language)
     {
-        var languageCode = new string(language.ToLowerInvariant().TakeWhile(char.IsLetter).ToArray());
+        // Callers resolve "auto" via ResolvedLanguage; this handles a direct call as well.
+        var languageCode = new string(ResolvedLanguage(language, text).ToLowerInvariant().TakeWhile(char.IsLetter).ToArray());
         var fillers = new HashSet<string>(FillerSounds);
         if (FillerWordsByLanguage.TryGetValue(languageCode, out var extra)) fillers.UnionWith(extra);
 
@@ -705,8 +741,10 @@ public sealed class TranscriptPostProcessor
         result = RepeatedSpaces.Replace(result, " ");
         result = result.Trim();
 
+        // An e-mail address at the start stays lowercase.
+        var firstWord = new string(result.TakeWhile(c => !char.IsWhiteSpace(c)).ToArray());
         var originalFirstLetter = capitalizeFirstLetterLike.FirstOrDefault(char.IsLetter);
-        if (originalFirstLetter != default && char.IsUpper(originalFirstLetter)
+        if (originalFirstLetter != default && char.IsUpper(originalFirstLetter) && !firstWord.Contains('@')
             && result.Length > 0 && char.IsLower(result[0]))
         {
             result = TextChars.UppercaseFirst(result);

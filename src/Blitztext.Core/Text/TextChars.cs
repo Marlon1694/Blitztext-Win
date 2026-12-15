@@ -34,6 +34,9 @@ internal static class TextChars
 
     public static bool IsLowercaseLetter(char c) => char.IsLetter(c) && char.IsLower(c);
 
+    /// <summary>Lowercase letter at <paramref name="index"/>, surrogate pairs included.</summary>
+    public static bool IsLowercaseLetter(string text, int index) => char.IsLetter(text, index) && char.IsLower(text, index);
+
     public static bool IsUppercaseLetter(char c) => char.IsLetter(c) && char.IsUpper(c);
 
     /// <summary>First character uppercased the way Swift's <c>uppercased()</c> does for one character.</summary>
@@ -41,7 +44,8 @@ internal static class TextChars
     {
         if (text.Length == 0) return text;
         var step = Step(text, 0);
-        var first = text[..step].ToUpperInvariant();
+        // Full case mapping like Swift: "ß" becomes "SS" (.NET maps it to itself).
+        var first = text[0] == '\u00DF' ? "SS" : text[..step].ToUpperInvariant();
         return first + text[step..];
     }
 
