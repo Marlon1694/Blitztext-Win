@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Animation;
+using Blitztext.Core.Settings;
 using Blitztext.Core.Workflows;
 using Blitztext.Windows.App;
 using static Blitztext.Windows.Interop.NativeMethods;
@@ -21,6 +22,13 @@ public partial class RecordingPillWindow : Window
     private TrayStatus _status = TrayStatus.IdleStatus;
     private int _transition;
     private bool _hiding;
+    /// <summary>Hidden by the user for the dictation running now ("Für dieses Diktat ausblenden").</summary>
+    private DictationWorkflow? _hiddenFor;
+    private POINT _pressAt;
+    private POINT _windowAt;
+    private bool _pressed;
+    private bool _dragging;
+    private const int DragThreshold = 4;
 
     public RecordingPillWindow(AppState app)
     {
@@ -29,6 +37,30 @@ public partial class RecordingPillWindow : Window
         Bars.Level = () => _app.ActiveWorkflow?.AudioLevel ?? 0;
         app.PropertyChanged += OnAppChanged;
         SourceInitialized += (_, _) => MakeNonActivating();
+        Root.MouseLeftButtonDown += OnPress;
+        Root.MouseMove += OnDrag;
+        Root.ContextMenu = BuildMenu();
+    }
+
+    private System.Windows.Controls.ContextMenu BuildMenu()
+    {
+        var menu = new System.Windows.Controls.ContextMenu();
+        var hide = new System.Windows.Controls.MenuItem { Header = "Für dieses Diktat ausblenden" };
+        hide.Click += (_, _) =>
+        {
+            _hiddenFor = _app.ActiveWorkflow;
+            HideNow();
+        };
+        var reset = new System.Windows.Controls.MenuItem { Header = "Position zurücksetzen" };
+        reset.Click += (_, _) =>
+        {
+            _app.UpdateSettings(s => s.App.PillPosition = null);
+            Place();
+        };
+        menu.Items.Add(hide);
+        menu.Items.Add(reset);
+        menu.Opened += (_, _) => reset.IsEnabled = _app.Settings.PillPosition is not null;
+        return menu;
     }
 
     private void OnAppChanged(object? sender, PropertyChangedEventArgs e)
@@ -40,7 +72,8 @@ public partial class RecordingPillWindow : Window
     private void Update(TrayStatus status)
     {
         _status = status;
-        if (!_app.Settings.ShowsRecordingIndicator)
+        if (_hiddenFor is not null && _hiddenFor != _app.ActiveWorkflow) _hiddenFor = null;
+        if (!_app.Settings.ShowsRecordingIndicator || (_hiddenFor is not null && _hiddenFor == _app.ActiveWorkflow))
         {
             HideNow();
             return;
@@ -48,7 +81,7 @@ public partial class RecordingPillWindow : Window
         switch (status)
         {
             case TrayStatus.Recording recording:
-                ModeGlyph.Text = recording.Type.Glyph();
+                ModeGlyph.Text = _app.Glyph(recording.Type);
                 ShowView(RecordingView);
                 // A new recording picks the screen you work on now; Strg+Win+→ cancels within a moment.
                 ShowAfter(placing: !IsVisible || _hiding, delay: IsVisible ? 0 : 120);
@@ -122,11 +155,24 @@ public partial class RecordingPillWindow : Window
         Hide();
     }
 
-    /// <summary>Bottom centre, above the taskbar, of the screen with the pointer.</summary>
+    /// <summary>
+    /// Where the user dragged it, as long as that spot is on a screen; otherwise bottom centre,
+    /// above the taskbar, of the screen with the pointer.
+    /// </summary>
     private void Place()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero || !GetCursorPos(out var cursor)) return;
+        if (hwnd == IntPtr.Zero) return;
+        if (_app.Settings.PillPosition is { } saved)
+        {
+            var spot = new POINT { X = (int)saved.X, Y = (int)saved.Y };
+            if (MonitorFromPoint(spot, 0 /* MONITOR_DEFAULTTONULL */) != IntPtr.Zero)
+            {
+                SetWindowPos(hwnd, HWND_TOPMOST, spot.X, spot.Y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+                return;
+            }
+        }
+        if (!GetCursorPos(out var cursor)) return;
         var monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
         var info = new MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<MONITORINFO>() };
         if (!GetMonitorInfo(monitor, ref info)) return;
@@ -148,13 +194,48 @@ public partial class RecordingPillWindow : Window
         SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(style));
     }
 
+    private void OnPress(object sender, MouseButtonEventArgs e)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (!GetCursorPos(out _pressAt) || !GetWindowRect(hwnd, out var rect)) return;
+        _windowAt = new POINT { X = rect.Left, Y = rect.Top };
+        _pressed = true;
+        _dragging = false;
+        Root.CaptureMouse();
+        e.Handled = true;
+    }
+
+    /// <summary>Moved by hand without taking the focus: the window follows the pointer.</summary>
+    private void OnDrag(object sender, MouseEventArgs e)
+    {
+        if (!_pressed || e.LeftButton != MouseButtonState.Pressed || !GetCursorPos(out var now)) return;
+        var dx = now.X - _pressAt.X;
+        var dy = now.Y - _pressAt.Y;
+        if (!_dragging && Math.Abs(dx) < DragThreshold && Math.Abs(dy) < DragThreshold) return;
+        _dragging = true;
+        SetWindowPos(new WindowInteropHelper(this).Handle, HWND_TOPMOST, _windowAt.X + dx, _windowAt.Y + dy, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
     private void OnClick(object sender, MouseButtonEventArgs e)
     {
+        var wasDragging = _dragging;
+        _pressed = false;
+        _dragging = false;
+        Root.ReleaseMouseCapture();
+        e.Handled = true;
+        if (wasDragging)
+        {
+            // The new spot is kept for the next dictations.
+            if (GetWindowRect(new WindowInteropHelper(this).Handle, out var rect))
+            {
+                _app.UpdateSettings(s => s.App.PillPosition = new PillPosition(rect.Left, rect.Top));
+            }
+            return;
+        }
         if (_status is TrayStatus.Recording && _app.ActiveWorkflow is { IsRecording: true } workflow)
         {
             workflow.Stop();
         }
-        e.Handled = true;
     }
 
     protected override void OnClosing(CancelEventArgs e)

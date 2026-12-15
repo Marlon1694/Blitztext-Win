@@ -53,7 +53,9 @@
             <TextBlock x:Name="ErrorText" Style="{StaticResource Text.Caption}" HorizontalAlignment="Center" TextAlignment="Center" Margin="8,12,8,12" />
             <Button x:Name="MicrophoneButton" Style="{StaticResource Button.Outline}" Content="Mikrofon-Einstellungen öffnen" Margin="0,0,0,8"
                     HorizontalAlignment="Stretch" Click="OnMicrophoneSettings" Visibility="Collapsed" />
-            <Button Style="{StaticResource Button.Filled}" Content="Nochmal versuchen" HorizontalAlignment="Stretch" Click="OnRetry" />
+            <Button x:Name="TranscribeAgainButton" Style="{StaticResource Button.Filled}" Content="Aufnahme erneut transkribieren" Margin="0,0,0,8"
+                    HorizontalAlignment="Stretch" Click="OnTranscribeAgain" Visibility="Collapsed" />
+            <Button Style="{StaticResource Button.Outline}" Content="Neu aufnehmen" HorizontalAlignment="Stretch" Click="OnRetry" />
         </StackPanel>
     </StackPanel>
 </UserControl>

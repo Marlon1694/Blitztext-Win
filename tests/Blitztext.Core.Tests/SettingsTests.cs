@@ -25,7 +25,7 @@ public class SettingsTests
         var loaded = SettingsSerializer.Deserialize(SettingsSerializer.Serialize(container));
 
         Assert.Equal(HotkeyMode.Toggle, loaded.App.HotkeyMode);
-        Assert.Equal("Strg + Alt + D", loaded.App.Hotkey(WorkflowType.TextImprover).DisplayLabel);
+        Assert.Equal("Strg + Alt + D", loaded.App.Hotkey(WorkflowType.TextImprover)?.DisplayLabel);
         Assert.Equal("outlook.exe", loaded.App.AppModeRules.Single().ProcessName);
         Assert.Equal(WorkflowType.EmojiText, loaded.App.WebsiteModeRules.Single().Mode);
         Assert.Equal(["Blackboat"], loaded.TextImprovement.CustomTerms);
@@ -92,10 +92,10 @@ public class SettingsTests
     [Fact]
     public void BuiltInShortcutsAreDistinct()
     {
-        var combos = WorkflowTypes.All.Select(KeyCombo.Default).ToList();
+        var combos = WorkflowTypes.All.Select(type => KeyCombo.Default(type)!).ToList();
         Assert.Equal(combos.Count, combos.Select(c => c.Modifiers).Distinct().Count());
         Assert.All(combos, c => Assert.True(c.IsModifierOnly && KeyCombo.ModifierCount(c.Modifiers) >= 2));
-        Assert.Equal("Strg + Win", KeyCombo.Default(WorkflowType.TapTalk).DisplayLabel);
+        Assert.Equal("Strg + Win", KeyCombo.Default(WorkflowType.TapTalk)!.DisplayLabel);
     }
 
     [Fact]

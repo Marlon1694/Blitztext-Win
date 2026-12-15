@@ -4,6 +4,8 @@ public enum SpeechEngineKind
 {
     Parakeet,
     Whisper,
+    /// <summary>Models for telling the people of a meeting apart; not a speech model.</summary>
+    Speakers,
 }
 
 /// <summary>A file the model needs, with its size and SHA-256 when known.</summary>
@@ -68,6 +70,36 @@ public static class LocalModelCatalog
         ],
     };
 
+    /// <summary>
+    /// Parakeet Ultra by Moondream (CC BY 4.0), a post-training of Parakeet TDT 0.6B v3 with the
+    /// same architecture and tokenizer, as int8 ONNX from the sherpa-onnx releases. German FLEURS
+    /// 4.9 % against 5.8 % for v3 (macOS app's run), same speed on the processor.
+    /// </summary>
+    public static readonly LocalModelInfo ParakeetUltra = new()
+    {
+        Id = "parakeet-ultra",
+        DisplayName = "Parakeet Ultra",
+        Engine = SpeechEngineKind.Parakeet,
+        Rating = new LocalModelRating(
+            Speed: 0.9,
+            Accuracy: 0.8,
+            SizeLabel: "~640 MB",
+            Languages: "Erkennt die Sprache selbst: Deutsch, Englisch und 23 weitere europäische Sprachen."),
+        PageUrl = "https://huggingface.co/moondream/parakeet-ultra",
+        Attribution = "Parakeet Ultra von Moondream, nachtrainiert aus NVIDIA Parakeet TDT 0.6B v3, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), als ONNX-Export von sherpa-onnx.",
+        DownloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2",
+        DownloadSize = 487_134_290,
+        DownloadChecksum = "sha256:d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09",
+        ArchiveFolder = "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8",
+        Files =
+        [
+            new ModelFile("encoder.int8.onnx", 652_282_345, "b43072e1b721f18a3df03fcfeb763ff7c4debdf29843598a3aba2f703e2780a3"),
+            new ModelFile("decoder.int8.onnx", 11_845_274, "1fab98fe6c12aded87d2da66272cc9e148d0a0044ce3850a12fe56302ec4a922"),
+            new ModelFile("joiner.int8.onnx", 6_355_277, "8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2"),
+            new ModelFile("tokens.txt", 93_939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
+        ],
+    };
+
     /// <summary>OpenAI Whisper small (MIT) in the ggml format of whisper.cpp.</summary>
     public static readonly LocalModelInfo WhisperSmall = new()
     {
@@ -98,9 +130,50 @@ public static class LocalModelCatalog
         Files = [new ModelFile("ggml-large-v3-turbo-q5_0.bin", 0)],
     };
 
-    public static readonly IReadOnlyList<LocalModelInfo> All = [Parakeet, WhisperSmall, WhisperTurbo];
+    public static readonly IReadOnlyList<LocalModelInfo> All = [ParakeetUltra, Parakeet, WhisperSmall, WhisperTurbo];
 
-    public static string RecommendedModelId => Parakeet.Id;
+    /// <summary>Both Parakeet builds, best first: meetings take the first one on disk.</summary>
+    public static readonly IReadOnlyList<LocalModelInfo> ParakeetModels = [ParakeetUltra, Parakeet];
+
+    /// <summary>pyannote segmentation 3.0 (MIT) as ONNX for sherpa-onnx: where someone speaks.</summary>
+    public static readonly LocalModelInfo SpeakerSegmentation = new()
+    {
+        Id = "speaker-segmentation-pyannote-3.0",
+        DisplayName = "Sprecher-Segmentierung (pyannote 3.0)",
+        Engine = SpeechEngineKind.Speakers,
+        Rating = new LocalModelRating(1, 1, "7 MB", ""),
+        PageUrl = "https://huggingface.co/pyannote/segmentation-3.0",
+        Attribution = "pyannote segmentation 3.0, Copyright (c) 2022 CNRS, MIT-Lizenz, als ONNX-Export von sherpa-onnx.",
+        DownloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",
+        DownloadSize = 6_958_444,
+        DownloadChecksum = "sha256:24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488",
+        ArchiveFolder = "sherpa-onnx-pyannote-segmentation-3-0",
+        Files =
+        [
+            new ModelFile("model.onnx", 5_992_913, "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"),
+            new ModelFile("LICENSE", 1_061, "14d7016ad68e7394d6e6b78d96cc2ae431c905287b89674cfdf021e79e62b8ba"),
+        ],
+    };
+
+    /// <summary>WeSpeaker ResNet34-LM trained on VoxCeleb (CC BY 4.0): what each voice sounds like.</summary>
+    public static readonly LocalModelInfo SpeakerEmbedding = new()
+    {
+        Id = "speaker-embedding-wespeaker-resnet34",
+        DisplayName = "Stimmerkennung (WeSpeaker ResNet34)",
+        Engine = SpeechEngineKind.Speakers,
+        Rating = new LocalModelRating(1, 1, "27 MB", ""),
+        PageUrl = "https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM",
+        Attribution = "WeSpeaker ResNet34-LM (VoxCeleb), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), als ONNX-Export von sherpa-onnx.",
+        DownloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",
+        DownloadSize = 26_530_589,
+        DownloadChecksum = "sha256:ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b",
+        Files = [new ModelFile("wespeaker_en_voxceleb_resnet34_LM.onnx", 26_530_589)],
+    };
+
+    /// <summary>Both speaker models; meetings download them on first use.</summary>
+    public static readonly IReadOnlyList<LocalModelInfo> SpeakerModels = [SpeakerSegmentation, SpeakerEmbedding];
+
+    public static string RecommendedModelId => ParakeetUltra.Id;
 
     public static LocalModelInfo? Find(string? id) =>
         All.FirstOrDefault(m => string.Equals(m.Id, id?.Trim(), StringComparison.OrdinalIgnoreCase));

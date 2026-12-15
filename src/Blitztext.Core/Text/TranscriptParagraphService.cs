@@ -23,7 +23,7 @@ public static class TranscriptParagraphService
     private static readonly HashSet<string> Abbreviations =
     [
         // German
-        "dr", "prof", "hr", "fr", "frl", "nr", "str", "bzw", "ca", "vgl", "usw", "etc", "ggf", "evtl",
+        "dr", "prof", "hr", "fr", "mo", "di", "mi", "do", "frl", "nr", "str", "bzw", "ca", "vgl", "usw", "etc", "ggf", "evtl",
         "inkl", "exkl", "zzgl", "abs", "art", "bd", "bsp", "geb", "gest", "hrsg", "jh", "jr", "sen",
         "mio", "mrd", "tel", "abt", "dipl", "ing", "mag", "verh", "u.a", "z.b", "d.h", "u.ä", "o.ä",
         "z.t", "s.o", "s.u", "v.a", "i.d.r", "u.u", "m.e", "u.v.m", "bspw", "sog", "allg", "betr",

@@ -45,7 +45,7 @@ public partial class AudioFilePage : UserControl
     private void OnRewriteMenu(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = RewriteButton, Placement = PlacementMode.Bottom };
-        foreach (var mode in WorkflowTypes.AiModes.Where(m => m != Controller.Mode))
+        foreach (var mode in _app.AllModes.Where(m => _app.NeedsLanguageModel(m) && m != Controller.Mode))
         {
             var item = new MenuItem { Header = _app.DisplayName(mode) };
             item.Click += (_, _) => Controller.Rewrite(mode);

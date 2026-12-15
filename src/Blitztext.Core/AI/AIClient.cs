@@ -28,6 +28,10 @@ public sealed class AIClientException(string message) : Exception(message)
     public static AIClientException EmptyResponse() =>
         new("Keine Antwort vom Modell-Anbieter erhalten. Bitte nochmal versuchen.");
 
+    /// <summary>The model spent its whole token budget before writing the answer (a thinking model on a server with a small limit).</summary>
+    public static AIClientException CutOff() =>
+        new("Das Modell hat sein Token-Budget aufgebraucht, bevor es geantwortet hat. Bei einem Modell mit Thinking-Modus hilft, das Nachdenken im Server abzuschalten oder ein größeres Token-Limit zu setzen.");
+
     public static AIClientException Unreachable(AIProviderConfig config) => new(config.Provider == AIProvider.Custom
         ? $"Keine Verbindung zu {config.EffectiveBaseUrl}. Läuft der Server (z. B. Ollama oder LM Studio)?"
         : $"Keine Verbindung zu {config.Provider.DisplayName()}. Bitte die Internetverbindung prüfen.");
@@ -87,6 +91,14 @@ public sealed class AIClient(IApiKeyStore keys, HttpClient? httpClient = null)
                 new JsonObject { ["role"] = "user", ["content"] = text },
             },
         };
+        // Local servers (mlx_lm, llama.cpp, LM Studio) stop after a small default number of
+        // tokens, often 512. A thinking model spends that on its reasoning and returns no answer
+        // at all. Only for "Eigene Adresse": cloud providers have generous defaults, and some of
+        // their models reject max_tokens.
+        if (config.Provider == AIProvider.Custom)
+        {
+            body["max_tokens"] = 4096;
+        }
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
@@ -101,7 +113,9 @@ public sealed class AIClient(IApiKeyStore keys, HttpClient? httpClient = null)
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        // A local model answers without streaming and, if it thinks first, needs minutes for a
+        // longer dictation on a laptop; a cloud provider answers in seconds.
+        timeout.CancelAfter(config.Provider == AIProvider.Custom ? TimeSpan.FromMinutes(5) : TimeSpan.FromSeconds(60));
         HttpResponseMessage response;
         try
         {
@@ -125,7 +139,17 @@ public sealed class AIClient(IApiKeyStore keys, HttpClient? httpClient = null)
             {
                 throw AIClientException.Http((int)response.StatusCode, ErrorMessage(root));
             }
-            var content = root?["choices"]?[0]?["message"]?["content"];
+            var choice = root?["choices"]?[0];
+            var message = choice?["message"];
+            var finishReason = choice?["finish_reason"] is JsonValue reason && reason.TryGetValue<string>(out var r) ? r : null;
+            // A declined request comes in its own field or as a filter stop, not as the answer.
+            if (message?["refusal"] is JsonValue refusal && refusal.TryGetValue<string>(out var refusalText)
+                && !string.IsNullOrEmpty(refusalText))
+            {
+                throw AIClientException.Refused();
+            }
+            if (finishReason == "content_filter") throw AIClientException.Refused();
+            var content = message?["content"];
             var result = content switch
             {
                 JsonValue value when value.TryGetValue<string>(out var s) => s,
@@ -133,7 +157,11 @@ public sealed class AIClient(IApiKeyStore keys, HttpClient? httpClient = null)
                 JsonArray parts => string.Concat(parts.Select(p => p?["text"]?.GetValue<string>() ?? "")),
                 _ => null,
             };
-            if (string.IsNullOrWhiteSpace(result)) throw AIClientException.EmptyResponse();
+            if (string.IsNullOrWhiteSpace(result))
+            {
+                // "length" with nothing in content: the budget went into reasoning.
+                throw finishReason == "length" ? AIClientException.CutOff() : AIClientException.EmptyResponse();
+            }
             return result.Trim();
         }
     }
@@ -227,6 +255,22 @@ public sealed class AIClient(IApiKeyStore keys, HttpClient? httpClient = null)
         if (string.IsNullOrEmpty(body)) return null;
         try { return ErrorMessage(JsonNode.Parse(body)); }
         catch (JsonException) { return null; }
+    }
+
+    /// <summary>
+    /// True when the address points at this PC (localhost, 127.x.x.x, ::1): a model server such
+    /// as Ollama or LM Studio. Text sent there never leaves the device.
+    /// </summary>
+    public static bool IsAddressOnThisPc(string baseUrl) =>
+        Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var url) && url.Host.Length > 0
+        && IsLoopbackHost(url.Host.ToLowerInvariant());
+
+    public static bool IsLoopbackHost(string host)
+    {
+        if (host is "localhost" or "::1" or "[::1]" or "0.0.0.0" || host.EndsWith(".localhost", StringComparison.Ordinal)) return true;
+        // 127.x.x.x, exactly four numeric octets, so "127.0.0.1.example.com" does not pass.
+        var octets = host.Split('.');
+        return octets.Length == 4 && octets.All(o => byte.TryParse(o, out _)) && octets[0] == "127";
     }
 
     private static string TrimmedBase(string baseUrl) => baseUrl.Trim().TrimEnd('/', ' ');

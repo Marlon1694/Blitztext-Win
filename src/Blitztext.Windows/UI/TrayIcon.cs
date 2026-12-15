@@ -169,7 +169,7 @@ public sealed class TrayIcon : IDisposable
             TrayStatus.Success { Type: { } type } => $"{_app.DisplayName(type)}: Fertig",
             TrayStatus.Failure { Type: { } type } => $"{_app.DisplayName(type)}: Fehler",
             TrayStatus.Failure => "Blitztext: Fehler",
-            _ => $"Blitztext ist bereit ({_app.Hotkey(WorkflowType.TapTalk).DisplayLabel})",
+            _ => $"Blitztext ist bereit ({_app.Hotkey(WorkflowType.TapTalk)?.DisplayLabel ?? "Kürzel"})",
         };
         return text.Length > 120 ? text[..120] : text;
     }

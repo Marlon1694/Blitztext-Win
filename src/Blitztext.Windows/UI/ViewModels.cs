@@ -19,6 +19,7 @@ public abstract class PageModel : ObservableObject
     protected PageModel(AppState app)
     {
         App = app;
+        ModeBrushes.App ??= app;
         app.PropertyChanged += OnAppChanged;
     }
 
@@ -46,9 +47,15 @@ public sealed record ModelOption(string Id, string Label);
 
 public static class ModeBrushes
 {
+    /// <summary>For the colours of own modes, which live in the settings.</summary>
+    public static AppState? App { get; set; }
+
+    private static uint Accent(WorkflowType type) =>
+        App?.Settings.CustomMode(type) is { } mode ? mode.ColorChoice.Rgb : type.AccentColor();
+
     public static SolidColorBrush Tint(WorkflowType type)
     {
-        var rgb = type.AccentColor();
+        var rgb = Accent(type);
         var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
         brush.Freeze();
         return brush;
@@ -56,7 +63,7 @@ public static class ModeBrushes
 
     public static SolidColorBrush Soft(WorkflowType type)
     {
-        var rgb = type.AccentColor();
+        var rgb = Accent(type);
         var brush = new SolidColorBrush(Color.FromArgb(0x26, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
         brush.Freeze();
         return brush;
@@ -65,15 +72,24 @@ public static class ModeBrushes
 
 public sealed class MainViewModel(AppState app) : PageModel(app)
 {
-    public IReadOnlyList<ModeRow> Modes => WorkflowTypes.All.Select(type => new ModeRow(
+    public IReadOnlyList<ModeRow> Modes => App.AllModes.Select(type => new ModeRow(
         type,
         App.DisplayName(type),
         App.WorkflowSubtitle(type),
-        App.Hotkey(type).Parts,
+        App.Hotkey(type)?.Parts ?? [],
         App.IsWorkflowAvailable(type),
         ModeBrushes.Tint(type),
         ModeBrushes.Soft(type),
-        type.Glyph())).ToList();
+        App.Glyph(type))).ToList();
+
+    /// <summary>The newest recording whose transcription failed, kept for another try.</summary>
+    public UnfinishedRecording? Unfinished => App.UnfinishedRevision >= 0 ? App.UnfinishedRecordings.Latest : null;
+
+    public bool HasUnfinished => Unfinished is not null;
+
+    public string UnfinishedText => Unfinished is { } recording
+        ? $"Aufnahme von {RelativeTime.Format(recording.CreatedAt)} ({recording.Seconds:F0} s) wurde nicht transkribiert."
+        : "";
 
     public bool ShowSetupHero => !App.IsConfigured;
 
@@ -81,7 +97,7 @@ public sealed class MainViewModel(AppState app) : PageModel(app)
     {
         get
         {
-            var keys = App.Hotkey(WorkflowType.TapTalk).DisplayLabel;
+            var keys = App.Hotkey(WorkflowType.TapTalk)?.DisplayLabel ?? "Das Kürzel";
             return App.Settings.HotkeyMode == HotkeyMode.Hold ? $"{keys} halten und sprechen" : $"{keys} drücken und sprechen";
         }
     }
@@ -174,7 +190,7 @@ public sealed record HistoryRow(TranscriptHistoryEntry Entry, string Header, str
 public sealed class HistoryViewModel(AppState app) : PageModel(app)
 {
     public IReadOnlyList<HistoryRow> Entries => App.History.Entries
-        .Select(e => new HistoryRow(e, $"{App.DisplayName(e.Workflow)} · {RelativeTime.Format(e.CreatedAt, shortForm: true)}", e.Text, e.Workflow.Glyph()))
+        .Select(e => new HistoryRow(e, $"{App.DisplayName(e.Workflow)} · {RelativeTime.Format(e.CreatedAt, shortForm: true)}", e.Text, App.Glyph(e.Workflow)))
         .ToList();
 
     public bool IsOff => App.Settings.HistoryRetention == HistoryRetention.Off;
@@ -196,6 +212,10 @@ public sealed class HistoryViewModel(AppState app) : PageModel(app)
 }
 
 public sealed record HotkeyRow(WorkflowType Type, string Name, string Current, bool IsCustom, bool HasConflict);
+
+public sealed record CustomModeRow(CustomMode Mode, string Name, string Subtitle, string Keys, string Glyph, Brush Tint, Brush TintSoft);
+
+public sealed record PressReturnRow(WorkflowType Type, string Name, bool IsOn);
 
 public sealed record RuleRow(object Rule, string Name, string Glyph, WorkflowType Mode);
 
@@ -247,10 +267,10 @@ public sealed class SettingsViewModel : PageModel
 
     // MARK: Shortcuts
 
-    public IReadOnlyList<HotkeyRow> Hotkeys => WorkflowTypes.All.Select(type => new HotkeyRow(
+    public IReadOnlyList<HotkeyRow> Hotkeys => App.AllModes.Select(type => new HotkeyRow(
         type,
         App.DisplayName(type),
-        App.Hotkey(type).DisplayLabel,
+        App.Hotkey(type)?.DisplayLabel ?? "Kein Kürzel",
         App.Settings.CustomHotkey(type) is not null,
         App.HotkeyConflicts(type))).ToList();
 
@@ -569,10 +589,58 @@ public sealed class SettingsViewModel : PageModel
     public string ImproverName => App.DisplayName(WorkflowType.TextImprover);
     public string DampfName => App.DisplayName(WorkflowType.DampfAblassen);
     public string EmojiName => App.DisplayName(WorkflowType.EmojiText);
-    public string ImproverKeys => App.Hotkey(WorkflowType.TextImprover).DisplayLabel;
-    public string DampfKeys => App.Hotkey(WorkflowType.DampfAblassen).DisplayLabel;
-    public string EmojiKeys => App.Hotkey(WorkflowType.EmojiText).DisplayLabel;
-    public string BlitztextKeys => App.Hotkey(WorkflowType.TapTalk).DisplayLabel;
+    public string ImproverKeys => App.Hotkey(WorkflowType.TextImprover)?.DisplayLabel ?? "";
+    public string DampfKeys => App.Hotkey(WorkflowType.DampfAblassen)?.DisplayLabel ?? "";
+    public string EmojiKeys => App.Hotkey(WorkflowType.EmojiText)?.DisplayLabel ?? "";
+    public string BlitztextKeys => App.Hotkey(WorkflowType.TapTalk)?.DisplayLabel ?? "";
+
+    // MARK: Own modes
+
+    public IReadOnlyList<CustomModeRow> CustomModes => App.Settings.CustomModes.Select(mode => new CustomModeRow(
+        mode,
+        mode.DisplayName,
+        mode.HasInstruction ? App.WorkflowSubtitle(mode.Type) : "Ohne Anweisung: wortgenau.",
+        App.Hotkey(mode.Type)?.DisplayLabel ?? "Kein Kürzel",
+        mode.Glyph,
+        ModeBrushes.Tint(mode.Type),
+        ModeBrushes.Soft(mode.Type))).ToList();
+
+    public bool HasCustomModes => App.Settings.CustomModes.Count > 0;
+
+    public void SaveCustomMode(CustomMode mode) => App.UpdateSettings(s =>
+    {
+        var index = s.App.CustomModes.FindIndex(m => m.Id == mode.Id);
+        if (index >= 0) s.App.CustomModes[index] = mode;
+        else s.App.CustomModes.Add(mode);
+    });
+
+    /// <summary>Removes the mode with its shortcut, its Enter setting and the rules that used it.</summary>
+    public void DeleteCustomMode(CustomMode mode) => App.UpdateSettings(s =>
+    {
+        s.App.CustomModes.RemoveAll(m => m.Id == mode.Id);
+        s.App.CustomHotkeys.Remove(mode.Type.Key);
+        s.App.PressReturnModes.Remove(mode.Type.Key);
+        for (var i = 0; i < s.App.AppModeRules.Count; i++)
+        {
+            if (s.App.AppModeRules[i].Mode == mode.Type) s.App.AppModeRules[i] = s.App.AppModeRules[i] with { Mode = WorkflowType.TapTalk };
+        }
+        for (var i = 0; i < s.App.WebsiteModeRules.Count; i++)
+        {
+            if (s.App.WebsiteModeRules[i].Mode == mode.Type) s.App.WebsiteModeRules[i] = s.App.WebsiteModeRules[i] with { Mode = WorkflowType.TapTalk };
+        }
+    });
+
+    // MARK: Enter after pasting
+
+    public IReadOnlyList<PressReturnRow> PressReturnRows => App.AllModes
+        .Select(type => new PressReturnRow(type, App.DisplayName(type), App.Settings.PressesReturn(type)))
+        .ToList();
+
+    public void SetPressesReturn(WorkflowType type, bool on) => App.UpdateSettings(s =>
+    {
+        s.App.PressReturnModes.Remove(type.Key);
+        if (on) s.App.PressReturnModes.Add(type.Key);
+    });
 
     public static IReadOnlyList<Option> Tones { get; } =
         ModeSettingsDisplay.Tones.Select(t => new Option(t.DisplayName(), t)).ToList();
@@ -625,7 +693,7 @@ public sealed class SettingsViewModel : PageModel
     // MARK: Mode per app
 
     public static IReadOnlyList<Option> SelectableModes(AppState app) =>
-        WorkflowTypes.All.Select(t => new Option(app.DisplayName(t), t)).ToList();
+        app.AllModes.Select(t => new Option(app.DisplayName(t), t)).ToList();
 
     private IReadOnlyList<Option>? _modeOptions;
 
@@ -642,8 +710,8 @@ public sealed class SettingsViewModel : PageModel
     public bool HasWebsiteRules => App.Settings.WebsiteModeRules.Count > 0;
 
     public bool RulesNeedProvider =>
-        (App.Settings.AppModeRules.Any(r => r.Mode != WorkflowType.TapTalk)
-         || App.Settings.WebsiteModeRules.Any(r => r.Mode != WorkflowType.TapTalk)) && !App.CanRewrite;
+        (App.Settings.AppModeRules.Any(r => App.NeedsLanguageModel(r.Mode))
+         || App.Settings.WebsiteModeRules.Any(r => App.NeedsLanguageModel(r.Mode))) && !App.CanRewrite;
 
     public static readonly (string Name, string Host)[] WebsitePresets =
     [
@@ -715,10 +783,23 @@ public sealed class SettingsViewModel : PageModel
 
     public static IReadOnlyList<Option> Languages { get; } =
     [
+        new Option("Automatisch", TranscriptPostProcessor.AutomaticLanguage),
         new Option("Deutsch", "de"),
         new Option("Englisch", "en"),
         new Option("Andere", "other"),
     ];
+
+    public static IReadOnlyList<Option> GermanVariantOptions { get; } = GermanVariants.All
+        .Select(v => new Option(v.Label(GermanVariants.SystemIsSwiss), v))
+        .ToList();
+
+    public GermanVariant GermanVariant
+    {
+        get => App.Settings.GermanVariant;
+        set => App.UpdateSettings(s => s.App.GermanVariant = value);
+    }
+
+    public string GermanVariantExplanation => GermanVariants.Explanation;
 
     public string Language
     {

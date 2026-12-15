@@ -108,18 +108,44 @@ public sealed class AppSettings
     public MicrophoneStandby MicrophoneStandby { get; set; } = MicrophoneStandby.AfterDictation;
     /// <summary>Look for new versions on the GitHub releases page.</summary>
     public bool CheckForUpdates { get; set; } = true;
+    /// <summary>Own modes: name, symbol, colour and instruction.</summary>
+    public List<CustomMode> CustomModes { get; set; } = [];
+    /// <summary>Modes (by key) after whose paste Blitztext presses Enter, e.g. for a chat.</summary>
+    public List<string> PressReturnModes { get; set; } = [];
+    /// <summary>"Schreibweise": how German is written; Swiss drops ß and groups numbers with ’.</summary>
+    public GermanVariant GermanVariant { get; set; } = GermanVariant.Automatic;
+    /// <summary>The recording pill's position as a fraction of the work area; null for the default spot.</summary>
+    public PillPosition? PillPosition { get; set; }
 
     public KeyCombo? CustomHotkey(WorkflowType type) =>
         CustomHotkeys.TryGetValue(type.Key(), out var combo) ? combo : null;
 
-    /// <summary>The shortcut a mode listens to: the own one when set, else the built-in one.</summary>
-    public KeyCombo Hotkey(WorkflowType type) => CustomHotkey(type) ?? KeyCombo.Default(type);
+    /// <summary>The shortcut a mode listens to: the own one when set, else the built-in one; own modes may have none.</summary>
+    public KeyCombo? Hotkey(WorkflowType type) => CustomHotkey(type) ?? KeyCombo.Default(type);
+
+    /// <summary>The built-in modes and the own modes, in that order.</summary>
+    public IReadOnlyList<WorkflowType> AllModes() =>
+        [.. WorkflowTypes.All, .. CustomModes.Select(m => m.Type)];
+
+    public CustomMode? CustomMode(WorkflowType type) =>
+        type.CustomId is { } id ? CustomModes.FirstOrDefault(m => m.Id == id) : null;
+
+    /// <summary>Whether the mode still exists: built-in modes always, own modes until deleted.</summary>
+    public bool ModeExists(WorkflowType type) => !type.IsCustom || CustomMode(type) is not null;
+
+    public bool PressesReturn(WorkflowType type) => PressReturnModes.Contains(type.Key);
 
     public Dictionary<WorkflowType, KeyCombo> ResolvedHotkeys() =>
-        WorkflowTypes.All.ToDictionary(t => t, Hotkey);
+        AllModes()
+            .Select(t => (Type: t, Combo: Hotkey(t)))
+            .Where(p => p.Combo is not null)
+            .ToDictionary(p => p.Type, p => p.Combo!);
 
     public AppSettings Clone() => SettingsSerializer.Clone(this);
 }
+
+/// <summary>Where the recording pill sits, as fractions of the work area of its screen.</summary>
+public sealed record PillPosition(double X, double Y);
 
 public sealed class TranscriptionSettings
 {

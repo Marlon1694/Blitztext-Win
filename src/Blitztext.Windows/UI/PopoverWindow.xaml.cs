@@ -45,6 +45,7 @@ public partial class PopoverWindow : Window
             PopoverPage.History => new HistoryPage(_app),
             PopoverPage.AudioFile => new AudioFilePage(_app),
             PopoverPage.WhatsNew => new WhatsNewPage(_app),
+            PopoverPage.Meeting => new MeetingPage(_app),
             _ => new MainPage(_app),
         };
         _pages[page] = created;

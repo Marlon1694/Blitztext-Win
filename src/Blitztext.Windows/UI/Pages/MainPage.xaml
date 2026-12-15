@@ -45,6 +45,22 @@
                 </DockPanel>
             </Border>
 
+            <!-- A recording whose transcription failed -->
+            <Border Style="{StaticResource Notice}" Margin="0,0,0,14"
+                    Visibility="{Binding HasUnfinished, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="&#xE7BA;" Foreground="{DynamicResource Brush.AccentText}"
+                                   VerticalAlignment="Top" Margin="0,1,10,0" />
+                        <TextBlock Text="{Binding UnfinishedText}" Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text}" TextWrapping="Wrap" />
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                        <Button Style="{StaticResource Button.Subtle}" Content="Löschen" Click="OnDeleteUnfinished" Margin="0,0,8,0" />
+                        <Button Style="{StaticResource Button.Tonal}" Content="Erneut transkribieren" Click="OnRetryUnfinished" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- Update -->
             <Border Style="{StaticResource Notice}" Margin="0,0,0,14"
                     Visibility="{Binding ShowUpdate, Converter={StaticResource BoolToVis}}">
@@ -199,6 +215,13 @@
         <Grid Margin="16,10">
             <TextBlock Text="{Binding VersionText}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource Button.Tonal}" Margin="0,0,8,0" Click="OnMeeting"
+                        ToolTip="Meeting aufnehmen oder auswerten: wer was gesagt hat, Entscheidungen und To-dos. Bleibt auf diesem PC.">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE716;" Foreground="{DynamicResource Brush.AccentText}" FontSize="12" Margin="0,0,6,0" />
+                        <TextBlock Text="Meeting" />
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource Button.Tonal}" Margin="0,0,8,0" Click="OnAudioFile"
                         ToolTip="Sprachmemo oder WhatsApp-Sprachnachricht transkribieren. Dateien lassen sich auch auf Blitztext.exe ziehen.">
                     <StackPanel Orientation="Horizontal">

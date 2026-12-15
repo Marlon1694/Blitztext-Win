@@ -316,6 +316,64 @@ public partial class SettingsPage : UserControl
         }
     }
 
+    // MARK: Own modes
+
+    private void OnAddCustomMode(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = AddCustomModeButton, Placement = PlacementMode.Bottom };
+        var empty = new MenuItem { Header = "Leerer Modus …" };
+        empty.Click += (_, _) => EditCustomMode(CustomMode.New(), isNew: true);
+        menu.Items.Add(empty);
+        menu.Items.Add(new Separator());
+        foreach (var template in CustomModeTemplate.All)
+        {
+            var item = new MenuItem { Header = template.Name };
+            item.Click += (_, _) => EditCustomMode(template.MakeMode(), isNew: true);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void OnEditCustomMode(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: CustomMode mode }) EditCustomMode(mode, isNew: false);
+    }
+
+    private void EditCustomMode(CustomMode mode, bool isNew)
+    {
+        AppHost.SuppressAutoHide(true);
+        try
+        {
+            if (CustomModeDialog.Edit(Window.GetWindow(this), mode, isNew) is { } edited) _model.SaveCustomMode(edited);
+        }
+        finally
+        {
+            AppHost.SuppressAutoHide(false);
+        }
+    }
+
+    private void OnDeleteCustomMode(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: CustomMode mode }) return;
+        AppHost.SuppressAutoHide(true);
+        try
+        {
+            var answer = MessageBox.Show(Window.GetWindow(this),
+                $"„{mode.DisplayName}“ löschen? Kürzel und Regeln mit diesem Modus fallen weg.",
+                "Modus löschen", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.OK) _model.DeleteCustomMode(mode);
+        }
+        finally
+        {
+            AppHost.SuppressAutoHide(false);
+        }
+    }
+
+    private void OnPressReturnChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { Tag: WorkflowType type } box) _model.SetPressesReturn(type, box.IsChecked == true);
+    }
+
     // MARK: Dictionary
 
     private void OnAddTerm(object sender, RoutedEventArgs e)

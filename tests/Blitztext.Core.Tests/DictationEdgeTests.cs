@@ -17,7 +17,7 @@ public class HallucinationFilterTests
     public void PoliteWordsOnlyCountOnSilence()
     {
         Assert.True(HallucinationFilter.IsInvented("Thank you.", 0));
-        Assert.True(HallucinationFilter.IsInvented("Vielen Dank.", 0.1));
+        Assert.True(HallucinationFilter.IsInvented("Vielen Dank.", 0.25));
         Assert.False(HallucinationFilter.IsInvented("Vielen Dank.", 1.2));
         Assert.False(HallucinationFilter.IsInvented("Vielen Dank für die Zahlen.", 0));
         Assert.False(HallucinationFilter.IsInvented("1234", 0));
@@ -30,9 +30,9 @@ public class HallucinationFilterTests
         var silence = new float[16_000];
         var roomNoise = Enumerable.Range(0, 16_000).Select(_ => (float)(random.NextDouble() * 0.006 - 0.003)).ToArray();
         var speech = Enumerable.Range(0, 16_000).Select(i => (float)Math.Sin(i / 8.0) * 0.2f).ToArray();
-        Assert.Equal(0, HallucinationFilter.VoicedSeconds(silence));
-        Assert.Equal(0, HallucinationFilter.VoicedSeconds(roomNoise));
-        Assert.True(HallucinationFilter.VoicedSeconds(speech) > 0.9);
+        Assert.Equal(0, HallucinationFilter.LongestVoicedRun(silence));
+        Assert.Equal(0, HallucinationFilter.LongestVoicedRun(roomNoise));
+        Assert.True(HallucinationFilter.LongestVoicedRun(speech) > 0.9);
     }
 
     [Fact]

@@ -25,11 +25,20 @@ public partial class MainPage : UserControl
 
     private void OnAudioFile(object sender, RoutedEventArgs e) => App.RequestChooseAudioFile();
 
+    private void OnMeeting(object sender, RoutedEventArgs e) => App.Page = PopoverPage.Meeting;
+
     private void OnQuit(object sender, RoutedEventArgs e) => AppHost.Quit();
 
     private void OnDictate(object sender, RoutedEventArgs e) => App.StartWorkflow(WorkflowType.TapTalk);
 
     private void OnInstallModel(object sender, RoutedEventArgs e) => App.InstallSelectedLocalModel();
+
+    private void OnRetryUnfinished(object sender, RoutedEventArgs e) => App.RetryUnfinishedRecording();
+
+    private void OnDeleteUnfinished(object sender, RoutedEventArgs e)
+    {
+        if (App.UnfinishedRecordings.Latest is { } recording) App.UnfinishedRecordings.Delete(recording.Id);
+    }
 
     private async void OnInstallUpdate(object sender, RoutedEventArgs e)
     {
