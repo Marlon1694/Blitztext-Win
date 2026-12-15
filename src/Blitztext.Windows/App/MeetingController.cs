@@ -83,9 +83,9 @@ public sealed partial class MeetingController : ObservableObject
     public void Start()
     {
         if (IsRecording || IsProcessing) return;
-        if (!_app.Models.IsInstalled(LocalModelCatalog.Parakeet))
+        if (!LocalModelCatalog.ParakeetModels.Any(_app.Models.IsInstalled))
         {
-            Phase = new MeetingPhase.Failed("Meetings brauchen das Sprachmodell Parakeet v3. Bitte in den Einstellungen unter Modelle laden.", null);
+            Phase = new MeetingPhase.Failed("Meetings brauchen das Sprachmodell Parakeet Ultra oder Parakeet v3. Bitte in den Einstellungen unter Modelle laden.", null);
             return;
         }
         Notice = null;

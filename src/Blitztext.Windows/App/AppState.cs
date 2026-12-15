@@ -1083,6 +1083,8 @@ public static class WhatsNew
     [
         new("\uE716", "Meetings",
             "Meeting aufnehmen (Mikrofon und PC-Ton) oder eine Audiodatei auswerten: wer was gesagt hat, eine Zusammenfassung mit Entscheidungen und To-dos. Alles bleibt auf diesem PC, verschlüsselt."),
+        new("\uE8D4", "Parakeet Ultra",
+            "Das genauere Sprachmodell aus dem Mac-Original, gleich schnell wie Parakeet v3. Unter Einstellungen > Modelle laden und auswählen."),
         new("\uE710", "Eigene Modi",
             "Lege eigene Modi mit eigener Anweisung, Farbe und Tastenkürzel an, z. B. „Auf Englisch“ oder „Stichpunkte“. Vorlagen helfen beim Start."),
         new("\uE751", "Enter nach dem Einfügen",

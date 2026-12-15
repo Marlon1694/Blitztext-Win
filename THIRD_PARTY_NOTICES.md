@@ -9,6 +9,7 @@ It uses the following components. Speech models are downloaded on demand and are
 - **sherpa-onnx** (https://github.com/k2-fsa/sherpa-onnx), Apache License 2.0, runs Parakeet. Full license text below.
 - **ONNX Runtime** (https://github.com/microsoft/onnxruntime), MIT License, Copyright (c) Microsoft Corporation, shipped inside the sherpa-onnx package.
 - **NVIDIA Parakeet TDT 0.6B v3** (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), Creative Commons Attribution 4.0 International (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Downloaded as the int8 ONNX export published by the sherpa-onnx project (https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models).
+- **Parakeet Ultra** by Moondream (https://huggingface.co/moondream/parakeet-ultra), a post-training of NVIDIA Parakeet TDT 0.6B v3, Creative Commons Attribution 4.0 International (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Downloaded as the int8 ONNX export published by the sherpa-onnx project (https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models).
 - **Whisper.net** (https://github.com/sandrohanea/whisper.net), MIT License, Copyright (c) 2023 Sandro Hanea.
 - **whisper.cpp / ggml** (https://github.com/ggml-org/whisper.cpp), MIT License, Copyright (c) 2023-2026 The ggml authors.
 - **OpenAI Whisper** models (https://github.com/openai/whisper), MIT License, Copyright (c) 2022 OpenAI, downloaded in the ggml format from https://huggingface.co/ggerganov/whisper.cpp.

@@ -33,7 +33,7 @@
                         </Border>
                         <StackPanel>
                             <TextBlock Text="Sprachmodell laden" Style="{StaticResource Text.Label}" FontSize="13" />
-                            <TextBlock Text="In den Einstellungen ein lokales Modell installieren, zum Beispiel Parakeet v3." Style="{StaticResource Text.Caption}" />
+                            <TextBlock Text="In den Einstellungen ein lokales Modell installieren, zum Beispiel Parakeet Ultra." Style="{StaticResource Text.Caption}" />
                         </StackPanel>
                     </DockPanel>
                     <Border Style="{StaticResource Divider}" />

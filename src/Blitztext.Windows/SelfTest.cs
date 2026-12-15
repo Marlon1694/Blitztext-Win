@@ -57,7 +57,7 @@ public static class SelfTest
             await Check("microphones", false, Microphones);
             if (installModels)
             {
-                foreach (var model in LocalModelCatalog.All.Where(m => m != LocalModelCatalog.WhisperTurbo))
+                foreach (var model in LocalModelCatalog.All.Where(m => m != LocalModelCatalog.WhisperTurbo && m != LocalModelCatalog.Parakeet))
                 {
                     await Check($"install {model.Id}", true, () => InstallModel(state, model));
                 }
@@ -348,13 +348,13 @@ public static class SelfTest
     {
         var cable = VirtualCable() ?? throw new InvalidOperationException("no virtual microphone (VB-CABLE) on this machine");
         var speech = Trimmed(AudioFileDecoder.Decode(audioPath).Samples);
-        var expected = Words(state.PostProcessor.Process((await state.Transcription.TranscribeAsync(speech, LocalModelCatalog.Parakeet.Id)).Trim()));
+        var expected = Words(state.PostProcessor.Process((await state.Transcription.TranscribeAsync(speech, LocalModelCatalog.ParakeetUltra.Id)).Trim()));
         Expect(expected.Length >= 4, "reference transcription too short");
 
         var settings = state.Settings.Clone();
         state.UpdateSettings(s =>
         {
-            s.App.SelectedLocalTranscriptionModelName = LocalModelCatalog.Parakeet.Id;
+            s.App.SelectedLocalTranscriptionModelName = LocalModelCatalog.ParakeetUltra.Id;
             s.App.MicrophoneDeviceId = cable.MicrophoneId;
             // Muting the sound output would also silence the cable.
             s.App.MuteOutputWhileRecording = false;

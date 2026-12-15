@@ -12,7 +12,7 @@ public interface ISpeechEngine : IDisposable
 }
 
 /// <summary>
-/// Parakeet TDT 0.6B v3 through sherpa-onnx on the CPU: fast, 25 European languages, detects
+/// Parakeet (Ultra or TDT 0.6B v3) through sherpa-onnx on the CPU: fast, 25 European languages, detects
 /// the language itself. Long recordings are cut at quiet moments into pieces of at most half a
 /// minute, the length the model handles best.
 /// </summary>
@@ -23,9 +23,8 @@ public sealed class ParakeetEngine : ISpeechEngine
     private readonly OfflineRecognizer _recognizer;
     private readonly object _lock = new();
 
-    public ParakeetEngine(ModelStore store)
+    public ParakeetEngine(ModelStore store, LocalModelInfo model)
     {
-        var model = LocalModelCatalog.Parakeet;
         var config = new OfflineRecognizerConfig();
         config.FeatConfig.SampleRate = SampleRate;
         config.FeatConfig.FeatureDim = 80;
