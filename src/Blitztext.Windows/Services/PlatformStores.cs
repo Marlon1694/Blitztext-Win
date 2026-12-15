@@ -30,6 +30,9 @@ public static class AppPaths
 
     public static string ModelsDirectory => Path.Combine(LocalDirectory, "models");
 
+    /// <summary>Recordings whose transcription failed; encrypted, local, deleted after 24 hours.</summary>
+    public static string UnfinishedRecordingsDirectory => Path.Combine(LocalDirectory, "unfinished");
+
     public static string LogsDirectory => Path.Combine(LocalDirectory, "logs");
 
     public static string ExecutablePath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Blitztext.exe");

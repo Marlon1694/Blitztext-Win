@@ -431,6 +431,57 @@
                         </StackPanel>
                     </Border>
 
+                    <TextBlock Text="Eigene Modi" Style="{StaticResource Text.Section}" />
+                    <Border Style="{StaticResource SectionCard}" Padding="16,14,16,14">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Desc}" Margin="0,0,0,10" Text="Eigene Modi mit deiner Anweisung, etwa „Als E-Mail“ oder „Auf Englisch“. Jeder Modus bekommt ein eigenes Kürzel unter Allgemein, Tastenkürzel, und lässt sich je App oder Website nutzen." />
+                            <ItemsControl ItemsSource="{Binding CustomModes}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="28" Height="28" CornerRadius="8" Background="{Binding TintSoft}" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                <TextBlock Style="{StaticResource Icon}" Text="{Binding Glyph}" Foreground="{Binding Tint}" FontSize="13" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Label}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                            </StackPanel>
+                                            <Button Grid.Column="2" Style="{StaticResource Button.Outline}" Content="Bearbeiten" Margin="8,0,0,0" Tag="{Binding Mode}" Click="OnEditCustomMode" />
+                                            <Button Grid.Column="3" Style="{StaticResource Button.Close}" Margin="4,0,0,0" Tag="{Binding Mode}" Click="OnDeleteCustomMode" ToolTip="Modus löschen" AutomationProperties.Name="Modus löschen" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button x:Name="AddCustomModeButton" Style="{StaticResource Button.Tonal}" HorizontalAlignment="Left" Click="OnAddCustomMode">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="11" Foreground="{DynamicResource Brush.AccentText}" Margin="0,0,6,0" />
+                                    <TextBlock Text="Modus hinzufügen" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Enter nach Einfügen" Style="{StaticResource Text.Section}" />
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Desc}" Margin="0,0,0,10" Text="Für Chats: Blitztext drückt nach dem Einfügen Enter und schickt die Nachricht ab. Nur per Kürzel, nur wenn der Text angekommen ist und das Fenster noch dasselbe ist." />
+                            <ItemsControl ItemsSource="{Binding PressReturnRows}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox Style="{StaticResource ToggleSwitch}" Content="{Binding Name}" IsChecked="{Binding IsOn, Mode=OneWay}"
+                                                  Tag="{Binding Type}" Click="OnPressReturnChanged" Margin="0,0,0,8" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
                     <TextBlock Text="Modus je App" Style="{StaticResource Text.Section}" />
                     <Border Style="{StaticResource SectionCard}" Padding="16,14,16,14">
                         <StackPanel>
@@ -546,7 +597,10 @@
                             <TextBlock Style="{StaticResource Desc}" Text="Entfernt Verzögerungslaute. Wörter wie „um“ (um 10 Uhr) oder „eh“ bleiben." />
                             <TextBlock Text="Hauptsprache der Diktate" Style="{StaticResource FieldLabel}" />
                             <ListBox Style="{StaticResource Segmented}" ItemsSource="{x:Static ui:SettingsViewModel.Languages}" SelectedValue="{Binding Language, Mode=TwoWay}" />
-                            <TextBlock Style="{StaticResource Desc}" Margin="0,6,0,14" Text="Bestimmt nur, welche Füllwörter gelten. Die Spracherkennung erkennt die Sprache jedes Diktats selbst." />
+                            <TextBlock Style="{StaticResource Desc}" Margin="0,6,0,14" Text="Bestimmt, welche Füllwörter und Zahlwörter gelten. Automatisch erkennt Deutsch oder Englisch je Diktat. Die Spracherkennung erkennt die Sprache jedes Diktats selbst." />
+                            <TextBlock Text="Schreibweise" Style="{StaticResource FieldLabel}" />
+                            <ListBox Style="{StaticResource Segmented}" ItemsSource="{x:Static ui:SettingsViewModel.GermanVariantOptions}" SelectedValue="{Binding GermanVariant, Mode=TwoWay}" />
+                            <TextBlock Style="{StaticResource Desc}" Margin="0,6,0,14" Text="{Binding GermanVariantExplanation}" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

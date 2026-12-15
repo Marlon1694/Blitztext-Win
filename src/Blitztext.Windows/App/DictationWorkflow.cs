@@ -1,4 +1,5 @@
 using Blitztext.Core.AI;
+using Blitztext.Core.History;
 using Blitztext.Core.Text;
 using Blitztext.Core.Workflows;
 using Blitztext.Speech;
@@ -15,8 +16,12 @@ public sealed record DictationContext(
     TranscriptPostProcessor PostProcessor,
     LocalTranscriptionService Transcription,
     TextRewriter Rewriter,
-    Func<WorkflowType, string> Instruction,
-    Func<string?> FieldContext);
+    Func<WorkflowType, string, ModeInstruction?> Instruction,
+    Func<string?> FieldContext,
+    UnfinishedRecordingStore? UnfinishedRecordings = null);
+
+/// <summary>What the AI step of a mode asks for. Built-in modes edit the transcript; own modes may write anything.</summary>
+public sealed record ModeInstruction(string Text, RewritePurpose Purpose, string? StepMessage = null);
 
 /// <summary>
 /// One dictation in any mode: record, transcribe locally, clean up and, for the AI modes,
@@ -29,6 +34,8 @@ public sealed partial class DictationWorkflow : ObservableObject
     public const string NothingRecognized = "Keine Aufnahme erkannt.";
     public const string MicrophoneLost = "Das Mikrofon wurde während der Aufnahme getrennt.";
     public const string MicrophoneLostWaiting = "Mikrofon getrennt. Taste loslassen, der Text bis hierhin wird eingefügt.";
+    public const string EmptyAnswerReason = "Die KI hat keinen Text geliefert.";
+    public const string KeptRecordingNotice = "Die Aufnahme bleibt 24 Stunden verschlüsselt auf diesem PC und kann erneut transkribiert werden.";
     public const string SilentMicrophone =
         "Das Mikrofon liefert keinen Ton. In Windows unter Einstellungen > Datenschutz und Sicherheit > Mikrofon den Zugriff für Desktop-Apps erlauben oder ein anderes Mikrofon wählen.";
 
@@ -45,6 +52,10 @@ public sealed partial class DictationWorkflow : ObservableObject
 
     /// <summary>The finished text, once per dictation.</summary>
     public event Action<string>? Output;
+    /// <summary>The AI step failed; the word-for-word transcript is handed over instead of being lost.</summary>
+    public event Action<string, AIStepFailedException>? TranscriptKept;
+    /// <summary>The recording stopped (the shortcut was released); the field may have changed since the start.</summary>
+    public event Action? RecordingStopped;
     public event Action<WorkflowPhase>? PhaseChanged;
     /// <summary>The microphone delivered its last audio, after the short tail behind the release.</summary>
     public event Action? CaptureEnded;
@@ -115,6 +126,7 @@ public sealed partial class DictationWorkflow : ObservableObject
     {
         if (IsRecording)
         {
+            RecordingStopped?.Invoke();
             _ = ProcessAsync();
         }
         else
@@ -168,17 +180,78 @@ public sealed partial class DictationWorkflow : ObservableObject
             Phase = new WorkflowPhase.Error(SilentMicrophone);
             return;
         }
+        // An accidental shortcut: a short recording without a stretch of speech long enough for a
+        // word. The models would write "Thank you.", "Oh" or a French sentence on it.
+        if (HallucinationFilter.IsAccidentalRecording(clip.Samples))
+        {
+            Log.Info("Short recording without speech; nothing to transcribe");
+            Phase = new WorkflowPhase.Error(NothingRecognized);
+            return;
+        }
 
+        await TranscribeAndFinishAsync(clip.Samples, duration, cancel);
+    }
+
+    /// <summary>Transcribes a recording kept after a failed transcription, in the mode of this workflow.</summary>
+    public async Task RetryAsync(float[] samples)
+    {
+        var cancel = new CancellationTokenSource();
+        _processing = cancel;
+        Phase = new WorkflowPhase.Running(TranscribingMessage);
+        await TranscribeAndFinishAsync(samples, samples.Length / 16_000.0, cancel, isRetry: true);
+    }
+
+    /// <summary>Set when the transcription of this dictation failed and its recording was kept.</summary>
+    public UnfinishedRecording? KeptRecording { get; private set; }
+
+    private async Task TranscribeAndFinishAsync(float[] samples, double duration, CancellationTokenSource cancel, bool isRetry = false)
+    {
+        string raw;
         try
         {
-            var raw = await _context.Transcription.TranscribeAsync(
-                clip.Samples,
+            raw = await _context.Transcription.TranscribeAsync(
+                samples,
                 _context.ModelId,
                 onSlowPreparation: () => _ui.Post(_ =>
                 {
                     if (!cancel.IsCancellationRequested) Phase = new WorkflowPhase.Running(LocalTranscriptionService.SlowPreparationMessage);
                 }, null),
                 cancellationToken: cancel.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (LocalTranscriptionException ex) when (ex.Message == LocalTranscriptionService.NoTextMessage)
+        {
+            // Noise or a short tap of the shortcut: the same quiet ending as an empty recording.
+            if (!cancel.IsCancellationRequested) Phase = new WorkflowPhase.Error(NothingRecognized);
+            return;
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Transcription failed: {ex.GetType().Name}: {ex.Message}");
+            if (cancel.IsCancellationRequested) return;
+            var message = ex.Message;
+            // Someone spoke: the recording is kept for another try instead of being lost.
+            if (!isRetry && _context.UnfinishedRecordings is { } store && samples.Length > 0)
+            {
+                try
+                {
+                    KeptRecording = store.Add(samples, Type, ex.Message);
+                    message = AIStepFailedException.AppendingSentence(message, KeptRecordingNotice);
+                }
+                catch (Exception keep) when (keep is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                {
+                    Log.Error("Could not keep the recording: " + keep.Message);
+                }
+            }
+            Phase = new WorkflowPhase.Error(message);
+            return;
+        }
+
+        try
+        {
             if (cancel.IsCancellationRequested) return;
 
             var cleaned = TranscriptionQualityService.CleanedTranscript(raw);
@@ -199,30 +272,46 @@ public sealed partial class DictationWorkflow : ObservableObject
 
             var type = Type;
             var result = processed;
-            if (type.IsAiMode())
+            // An own mode without an instruction writes word for word.
+            if (type.IsAiMode() && _context.Instruction(type, processed) is { } instruction)
             {
-                Phase = new WorkflowPhase.Running(StepMessage(type));
-                var instruction = ModePrompts.WithFieldContext(_context.Instruction(type), _context.FieldContext());
-                var rewritten = await _context.Rewriter.RewriteAsync(processed, instruction, cancel.Token);
+                Phase = new WorkflowPhase.Running(instruction.StepMessage ?? StepMessage(type));
+                var language = PromptLanguages.Of(processed);
+                var withContext = ModePrompts.WithFieldContext(instruction.Text, _context.FieldContext(), language);
+                string rewritten;
+                try
+                {
+                    rewritten = await _context.Rewriter.RewriteAsync(processed, withContext, cancel.Token, instruction.Purpose);
+                }
+                catch (Exception ex) when (!cancel.IsCancellationRequested && ex is not OperationCanceledException)
+                {
+                    throw AIStepFailedException.Wrapping(ex, processed);
+                }
                 result = TranscriptionQualityService.CleanedTranscript(rewritten);
-                if (result.Length == 0 || result == ModePrompts.NothingRecognizedMarker)
+                if (result == ModePrompts.NothingRecognizedMarker)
                 {
                     Phase = new WorkflowPhase.Error(NothingRecognized);
                     return;
                 }
+                // An empty answer is a failed AI step, not "no speech": what was said is kept.
+                if (result.Length == 0) throw new AIStepFailedException(processed, EmptyAnswerReason);
             }
             if (cancel.IsCancellationRequested) return;
 
+            if (isRetry && KeptRecording is null) RetrySucceeded = true;
             Phase = new WorkflowPhase.Done(result);
             Output?.Invoke(result);
         }
         catch (OperationCanceledException)
         {
         }
-        catch (LocalTranscriptionException ex) when (ex.Message == LocalTranscriptionService.NoTextMessage)
+        catch (AIStepFailedException failed)
         {
-            // Noise or a short tap of the shortcut: the same quiet ending as an empty recording.
-            if (!cancel.IsCancellationRequested) Phase = new WorkflowPhase.Error(NothingRecognized);
+            Log.Error($"AI step of {Type.Key()} failed: {failed.Reason}");
+            if (cancel.IsCancellationRequested) return;
+            // The dictation is not lost: the word-for-word text goes to the clipboard and the history.
+            TranscriptKept?.Invoke(failed.Transcript, failed);
+            Phase = new WorkflowPhase.Error(AIStepFailedException.AppendingSentence(failed.Reason, AIStepFailedException.KeptOnClipboardNotice));
         }
         catch (Exception ex)
         {
@@ -239,11 +328,15 @@ public sealed partial class DictationWorkflow : ObservableObject
         { } d => $"{-d.TotalMilliseconds:F0} ms before the shortcut",
     };
 
-    public static string StepMessage(WorkflowType type) => type switch
+    /// <summary>True after a kept recording was transcribed, so the caller can delete it.</summary>
+    public bool RetrySucceeded { get; private set; }
+
+    public static string StepMessage(WorkflowType type) => type.Kind switch
     {
-        WorkflowType.TextImprover => "Text wird verbessert ...",
-        WorkflowType.DampfAblassen => "Wird umformuliert ...",
-        WorkflowType.EmojiText => "Emojis werden eingefügt ...",
+        WorkflowKind.TextImprover => "Text wird verbessert ...",
+        WorkflowKind.DampfAblassen => "Wird umformuliert ...",
+        WorkflowKind.EmojiText => "Emojis werden eingefügt ...",
+        WorkflowKind.Custom => "KI-Schritt läuft ...",
         _ => TranscribingMessage,
     };
 }

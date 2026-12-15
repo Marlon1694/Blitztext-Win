@@ -31,6 +31,13 @@ public partial class MainPage : UserControl
 
     private void OnInstallModel(object sender, RoutedEventArgs e) => App.InstallSelectedLocalModel();
 
+    private void OnRetryUnfinished(object sender, RoutedEventArgs e) => App.RetryUnfinishedRecording();
+
+    private void OnDeleteUnfinished(object sender, RoutedEventArgs e)
+    {
+        if (App.UnfinishedRecordings.Latest is { } recording) App.UnfinishedRecordings.Delete(recording.Id);
+    }
+
     private async void OnInstallUpdate(object sender, RoutedEventArgs e)
     {
         if (await App.Updates.InstallAsync()) AppHost.Quit();

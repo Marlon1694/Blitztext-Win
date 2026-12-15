@@ -165,7 +165,7 @@ public static class SelfTest
         Thread.Sleep(500);
         var loaded = store.Load();
         Expect(loaded.App.HotkeyMode == HotkeyMode.Toggle, "hotkey mode not saved");
-        Expect(loaded.App.Hotkey(WorkflowType.EmojiText).DisplayLabel == "Strg + Alt + D", "own shortcut not saved");
+        Expect(loaded.App.Hotkey(WorkflowType.EmojiText)?.DisplayLabel == "Strg + Alt + D", "own shortcut not saved");
         Expect(loaded.TextImprovement.CustomTerms.Contains("Blackboat"), "custom term not saved");
         Expect(loaded.AiProvider?.Provider == AIProvider.Custom, "provider not saved");
         state.UpdateSettings(s => s.App.HotkeyMode = HotkeyMode.Hold);

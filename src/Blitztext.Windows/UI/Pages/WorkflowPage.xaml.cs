@@ -54,7 +54,7 @@ public partial class WorkflowPage : UserControl
         }
         var tint = ModeBrushes.Tint(workflow.Type);
         TitleText.Text = _app.DisplayName(workflow.Type);
-        GlyphText.Text = workflow.Type.Glyph();
+        GlyphText.Text = _app.Glyph(workflow.Type);
         StopBubble.Fill = tint;
         DoneBubble.Fill = tint;
         ProcessingBubble.Background = tint;
@@ -68,7 +68,7 @@ public partial class WorkflowPage : UserControl
                 break;
             case WorkflowPhase.Running running:
                 // Plain dictation only shows its message when the model prepares slowly; AI modes say which step runs.
-                ProcessingText.Text = workflow.Type == WorkflowType.TapTalk && running.Message != LocalTranscriptionService.SlowPreparationMessage
+                ProcessingText.Text = !_app.NeedsLanguageModel(workflow.Type) && running.Message != LocalTranscriptionService.SlowPreparationMessage
                     ? "Wird transkribiert …"
                     : running.Message.Replace("...", "…");
                 Show(ProcessingView);
@@ -82,6 +82,8 @@ public partial class WorkflowPage : UserControl
                 MicrophoneButton.Visibility = error.Message.Contains("Mikrofon", StringComparison.Ordinal)
                     ? Visibility.Visible
                     : Visibility.Collapsed;
+                // A kept recording is transcribed again; otherwise a new recording starts.
+                TranscribeAgainButton.Visibility = workflow.KeptRecording is not null ? Visibility.Visible : Visibility.Collapsed;
                 Show(ErrorView);
                 break;
             default:
@@ -107,6 +109,11 @@ public partial class WorkflowPage : UserControl
         var type = _workflow?.Type ?? WorkflowType.TapTalk;
         _app.ResetCurrentWorkflow();
         _app.StartWorkflow(type);
+    }
+
+    private void OnTranscribeAgain(object sender, RoutedEventArgs e)
+    {
+        if (_workflow?.KeptRecording is { } recording) _app.RetryUnfinishedRecording(recording);
     }
 
     private void OnMicrophoneSettings(object sender, RoutedEventArgs e) => Shell.Open("ms-settings:privacy-microphone");

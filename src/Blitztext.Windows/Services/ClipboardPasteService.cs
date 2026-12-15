@@ -20,8 +20,11 @@ public sealed class ClipboardPasteService : IDisposable
 {
     private sealed record Entry(uint Format, byte[] Data);
 
-    private sealed class PendingPaste(int id, List<Entry> snapshot, string text, ClipboardRestoreTracker tracker)
+    private sealed class PendingPaste(int id, List<Entry> snapshot, string text, ClipboardRestoreTracker tracker, bool lazy, PasteCallbacks? callbacks)
     {
+        /// <summary>The transcript was offered with delayed rendering, so reads are counted.</summary>
+        public bool Lazy { get; } = lazy;
+        public PasteCallbacks? Callbacks { get; } = callbacks;
         public int Id { get; } = id;
         public List<Entry> Snapshot { get; } = snapshot;
         public string Text { get; } = text;
@@ -64,8 +67,15 @@ public sealed class ClipboardPasteService : IDisposable
 
     private double Now => _clock.Elapsed.TotalSeconds;
 
-    /// <summary>Puts <paramref name="text"/> on the clipboard, runs <paramref name="sendPasteShortcut"/> and restores the previous clipboard afterwards.</summary>
-    public void Paste(string text, Action sendPasteShortcut)
+    /// <summary>What a paste reports back: the first read of the transcript, and a transcript nobody read.</summary>
+    public sealed record PasteCallbacks(Action? FirstRead = null, Action? NotRead = null);
+
+    /// <summary>
+    /// Puts <paramref name="text"/> on the clipboard, runs <paramref name="sendPasteShortcut"/> and restores
+    /// the previous clipboard afterwards. When no app read the transcript by then (the field did not take
+    /// the paste), the transcript stays on the clipboard instead and <see cref="PasteCallbacks.NotRead"/> runs.
+    /// </summary>
+    public void Paste(string text, Action sendPasteShortcut, PasteCallbacks? callbacks = null)
     {
         // The snapshot below must hold the user's content, not an earlier transcript.
         Settle();
@@ -87,7 +97,7 @@ public sealed class ClipboardPasteService : IDisposable
             Log.Info("Could not offer the transcript lazily; pasting plain text");
             SetText(text);
         }
-        var pending = new PendingPaste(id, snapshot, text, new ClipboardRestoreTracker(Now, Ours, _timings));
+        var pending = new PendingPaste(id, snapshot, text, new ClipboardRestoreTracker(Now, Ours, _timings), lazy, callbacks);
         _pending = pending;
 
         sendPasteShortcut();
@@ -144,6 +154,14 @@ public sealed class ClipboardPasteService : IDisposable
             Log.Info($"Clipboard changed while waiting; keeping the newer content ({elapsed} ms)");
             return;
         }
+        if (pending.Lazy && pending.Tracker.ReadCount == 0 && !pending.Replaced)
+        {
+            // Nothing read the transcript: the paste went nowhere. Keep it for Ctrl+V instead of losing it.
+            Log.Info($"Nobody read the transcript in {elapsed} ms; it stays on the clipboard");
+            SetText(pending.Text);
+            pending.Callbacks?.NotRead?.Invoke();
+            return;
+        }
         if (!Restore(pending.Snapshot))
         {
             Log.Error("Could not write the previous clipboard back");
@@ -165,7 +183,13 @@ public sealed class ClipboardPasteService : IDisposable
                     // The reading app holds the clipboard open; set the data without opening it.
                     var memory = AllocText(pending.Text);
                     if (memory != IntPtr.Zero && SetClipboardData(CF_UNICODETEXT, memory) == IntPtr.Zero) GlobalFree(memory);
+                    var first = pending.Tracker.ReadCount == 0;
                     pending.Tracker.RecordRead(Now);
+                    if (first && pending.Callbacks?.FirstRead is { } firstRead)
+                    {
+                        // After the reading app closed the clipboard again.
+                        _window.Dispatcher.BeginInvoke(firstRead);
+                    }
                     Evaluate();
                 }
                 break;

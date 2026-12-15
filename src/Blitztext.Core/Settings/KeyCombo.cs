@@ -68,13 +68,14 @@ public sealed record KeyCombo
     /// to it or use Alt + Win. Holding a third modifier while recording switches to that mode,
     /// so the order the keys go down in does not matter.
     /// </summary>
-    public static KeyCombo Default(WorkflowType type) => type switch
+    /// <remarks>Own modes have no built-in shortcut: null.</remarks>
+    public static KeyCombo? Default(WorkflowType type) => type.Kind switch
     {
-        WorkflowType.TapTalk => new KeyCombo(ModifierKeys.Ctrl | ModifierKeys.Win),
-        WorkflowType.TextImprover => new KeyCombo(ModifierKeys.Ctrl | ModifierKeys.Shift | ModifierKeys.Win),
-        WorkflowType.DampfAblassen => new KeyCombo(ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.Win),
-        WorkflowType.EmojiText => new KeyCombo(ModifierKeys.Alt | ModifierKeys.Win),
-        _ => new KeyCombo(ModifierKeys.Ctrl | ModifierKeys.Win),
+        WorkflowKind.TapTalk => new KeyCombo(ModifierKeys.Ctrl | ModifierKeys.Win),
+        WorkflowKind.TextImprover => new KeyCombo(ModifierKeys.Ctrl | ModifierKeys.Shift | ModifierKeys.Win),
+        WorkflowKind.DampfAblassen => new KeyCombo(ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.Win),
+        WorkflowKind.EmojiText => new KeyCombo(ModifierKeys.Alt | ModifierKeys.Win),
+        _ => null,
     };
 
     public bool SameKeys(KeyCombo other) => Modifiers == other.Modifiers && VirtualKey == other.VirtualKey;

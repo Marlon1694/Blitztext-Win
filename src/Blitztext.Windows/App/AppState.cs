@@ -75,6 +75,8 @@ public sealed partial class AppState : ObservableObject
     public AIClient AiClient { get; }
     public TextRewriter Rewriter { get; }
     public TranscriptHistoryStore History { get; }
+    /// <summary>Recordings whose transcription failed, kept 24 hours for another try.</summary>
+    public UnfinishedRecordingStore UnfinishedRecordings { get; }
     public UpdateService Updates { get; } = new();
     public AudioFileController AudioFile { get; }
 
@@ -90,6 +92,8 @@ public sealed partial class AppState : ObservableObject
     /// <summary>Bumped on every settings change, so bindings to computed values refresh.</summary>
     [ObservableProperty] private int _settingsRevision;
     [ObservableProperty] private string? _pasteHint;
+    /// <summary>Bumped when a recording was kept or removed, so the retry button refreshes.</summary>
+    [ObservableProperty] private int _unfinishedRevision;
 
     public event Action? ShowPopoverRequested;
     public event Action? DismissPopoverRequested;
@@ -104,8 +108,10 @@ public sealed partial class AppState : ObservableObject
         Installer = new ModelInstaller(Models);
         Transcription = new LocalTranscriptionService(Models);
         AiClient = new AIClient(ApiKeys);
-        Rewriter = new TextRewriter(AiClient, ApiKeys, () => _settings.AiProvider);
+        Rewriter = new TextRewriter(AiClient, ApiKeys, () => _settings.AiProvider, () => UsesSwissSpelling);
         History = new TranscriptHistoryStore(AppPaths.HistoryFile, new DpapiProtector(), _settings.App.HistoryRetention);
+        UnfinishedRecordings = new UnfinishedRecordingStore(AppPaths.UnfinishedRecordingsDirectory, new DpapiProtector());
+        UnfinishedRecordings.Changed += (_, _) => _ui.Post(_ => UnfinishedRevision++, null);
         AudioFile = new AudioFileController(this);
 
         if (string.IsNullOrWhiteSpace(_settings.App.SelectedLocalTranscriptionModelName)
@@ -155,7 +161,8 @@ public sealed partial class AppState : ObservableObject
         var after = _settings.App;
         SaveSettings();
 
-        if (!before.CustomHotkeys.OrderBy(k => k.Key).SequenceEqual(after.CustomHotkeys.OrderBy(k => k.Key)))
+        if (!before.CustomHotkeys.OrderBy(k => k.Key).SequenceEqual(after.CustomHotkeys.OrderBy(k => k.Key))
+            || !before.CustomModes.Select(m => m.Id).SequenceEqual(after.CustomModes.Select(m => m.Id)))
         {
             Hotkeys.UpdateHotkeys(after.ResolvedHotkeys());
         }
@@ -230,11 +237,12 @@ public sealed partial class AppState : ObservableObject
 
     public string DisplayName(WorkflowType type)
     {
-        var custom = type switch
+        if (type.IsCustom) return Settings.CustomMode(type)?.DisplayName ?? "Eigener Modus";
+        var custom = type.Kind switch
         {
-            WorkflowType.TextImprover => TextImprovementSettings.CustomName,
-            WorkflowType.DampfAblassen => DampfAblassenSettings.CustomName,
-            WorkflowType.EmojiText => EmojiTextSettings.CustomName,
+            WorkflowKind.TextImprover => TextImprovementSettings.CustomName,
+            WorkflowKind.DampfAblassen => DampfAblassenSettings.CustomName,
+            WorkflowKind.EmojiText => EmojiTextSettings.CustomName,
             _ => "",
         };
         return string.IsNullOrWhiteSpace(custom) ? type.DisplayName() : custom.Trim();
@@ -242,14 +250,28 @@ public sealed partial class AppState : ObservableObject
 
     public string WorkflowSubtitle(WorkflowType type)
     {
-        if (type == WorkflowType.TapTalk)
+        if (type == WorkflowType.TapTalk || Settings.CustomMode(type) is { HasInstruction: false })
         {
+            if (type.IsCustom && SelectedModelIsInstalled) return "Ohne Anweisung: wortgenau.";
             return SelectedModelIsInstalled ? $"Lokal: {SelectedModel.DisplayName}." : "Lokales Sprachmodell fehlt.";
         }
-        return CanRewrite ? type.Subtitle() : "Braucht einen Modell-Anbieter (API-Key oder Ollama).";
+        if (!CanRewrite) return "Braucht einen Modell-Anbieter (API-Key oder Ollama).";
+        return Settings.CustomMode(type) is { } mode ? FirstLine(mode.Prompt) : type.Subtitle();
     }
 
-    public KeyCombo Hotkey(WorkflowType type) => Settings.Hotkey(type);
+    private static string FirstLine(string text)
+    {
+        var line = text.Trim().Split('\n')[0].Trim();
+        return line.Length > 70 ? line[..69].TrimEnd() + "…" : line;
+    }
+
+    /// <summary>Segoe glyph of a mode; own modes show their chosen symbol.</summary>
+    public string Glyph(WorkflowType type) => Settings.CustomMode(type)?.Glyph ?? type.Glyph();
+
+    /// <summary>The modes in the order the main page and the pickers show them: built-in, then own.</summary>
+    public IReadOnlyList<WorkflowType> AllModes => Settings.AllModes();
+
+    public KeyCombo? Hotkey(WorkflowType type) => Settings.Hotkey(type);
 
     public void SetCustomHotkey(KeyCombo? combo, WorkflowType type)
     {
@@ -263,7 +285,7 @@ public sealed partial class AppState : ObservableObject
                 {
                     hotkeys.Remove(key);
                 }
-                if (combo.SameKeys(KeyCombo.Default(type))) hotkeys.Remove(type.Key());
+                if (KeyCombo.Default(type) is { } standard && combo.SameKeys(standard)) hotkeys.Remove(type.Key());
                 else hotkeys[type.Key()] = combo;
             }
             else
@@ -275,7 +297,10 @@ public sealed partial class AppState : ObservableObject
 
     /// <summary>Modes whose built-in shortcut equals another mode's own shortcut lose it.</summary>
     public bool HotkeyConflicts(WorkflowType type) =>
-        WorkflowTypes.All.Any(other => other != type && Hotkey(other).SameKeys(Hotkey(type)));
+        Hotkey(type) is { } combo && AllModes.Any(other => other != type && Hotkey(other) is { } theirs && theirs.SameKeys(combo));
+
+    /// <summary>The setting "Schreibweise" resolved: Swiss spelling without ß for German dictations.</summary>
+    public bool UsesSwissSpelling => Settings.GermanVariant.IsSwiss(GermanVariants.SystemIsSwiss);
 
     public TranscriptPostProcessor PostProcessor => new()
     {
@@ -284,19 +309,37 @@ public sealed partial class AppState : ObservableObject
         CorrectCustomTerms = Settings.CorrectCustomTermsEnabled,
         RemoveFillerWords = Settings.RemoveFillerWordsEnabled,
         Language = TranscriptionSettings.Language,
+        SwissSpelling = UsesSwissSpelling,
         IsDictionaryWord = DictionaryWordChecker.Shared.IsKnownWord,
     };
 
-    public string Instruction(WorkflowType type) => type switch
+    /// <summary>
+    /// The AI step of a mode, in the language of the dictation. Built-in modes edit the transcript;
+    /// own modes may write new text from it ("Antworten") and get no rule against that. Null for
+    /// plain dictation and an own mode without instruction.
+    /// </summary>
+    public ModeInstruction? Instruction(WorkflowType type, string transcript)
     {
-        WorkflowType.TextImprover => ModePrompts.TextImprovement(TextImprovementSettings),
-        WorkflowType.DampfAblassen => ModePrompts.DampfAblassen(DampfAblassenSettings),
-        WorkflowType.EmojiText => ModePrompts.Emoji(EmojiTextSettings),
-        _ => "",
-    };
+        var language = PromptLanguages.Of(transcript);
+        return type.Kind switch
+        {
+            WorkflowKind.TextImprover => new(ModePrompts.TextImprovement(TextImprovementSettings, language), RewritePurpose.EditTranscript),
+            WorkflowKind.DampfAblassen => new(ModePrompts.DampfAblassen(DampfAblassenSettings, language), RewritePurpose.EditTranscript),
+            WorkflowKind.EmojiText => new(ModePrompts.Emoji(EmojiTextSettings, language), RewritePurpose.EditTranscript),
+            WorkflowKind.Custom when Settings.CustomMode(type) is { HasInstruction: true } mode => new(
+                mode.Prompt.Trim() + ModePrompts.CustomTermsInstruction(TextImprovementSettings.CustomTerms, language),
+                RewritePurpose.Generate,
+                $"{mode.DisplayName} wird formuliert ..."),
+            _ => null,
+        };
+    }
+
+    /// <summary>True when the mode needs a language model: the built-in AI modes and own modes with an instruction.</summary>
+    public bool NeedsLanguageModel(WorkflowType type) =>
+        type.IsCustom ? Settings.CustomMode(type)?.HasInstruction == true : type.IsAiMode();
 
     public bool IsWorkflowAvailable(WorkflowType type) =>
-        type == WorkflowType.TapTalk ? SelectedModelIsInstalled : SelectedModelIsInstalled && CanRewrite;
+        Settings.ModeExists(type) && SelectedModelIsInstalled && (!NeedsLanguageModel(type) || CanRewrite);
 
     // MARK: - Workflows
 
@@ -323,13 +366,20 @@ public sealed partial class AppState : ObservableObject
             Transcription,
             Rewriter,
             Instruction,
-            () => Settings.AiSeesFieldContext ? _activeField?.AiContext : null))
+            () => Settings.AiSeesFieldContext ? _activeField?.AiContext : null,
+            UnfinishedRecordings))
         {
             StartedByPress = press,
             EndsOnRelease = source == WorkflowLaunchSource.HotkeyBackground && Settings.HotkeyMode == HotkeyMode.Hold,
         };
         workflow.Output += text => HandleWorkflowOutput(workflow, text);
         workflow.PhaseChanged += phase => HandleWorkflowPhaseChange(phase, workflow);
+        workflow.TranscriptKept += (transcript, _) => HandleKeptTranscript(workflow, transcript);
+        // The field may have changed while speaking (a click elsewhere): read it again at the release.
+        workflow.RecordingStopped += () =>
+        {
+            if (ActiveWorkflow == workflow && _activeLaunchSource == WorkflowLaunchSource.HotkeyBackground) ReadActiveField(keepPrevious: true);
+        };
         workflow.CaptureEnded += () =>
         {
             // Sound comes back once the microphone is done, not after the transcription.
@@ -433,14 +483,69 @@ public sealed partial class AppState : ObservableObject
         Transcription.Dispose();
     }
 
+    /// <summary>
+    /// The AI step failed: what was said is not lost. The word-for-word text goes to the history
+    /// and stays on the clipboard for Ctrl+V; nothing is pasted unasked.
+    /// </summary>
+    private void HandleKeptTranscript(DictationWorkflow workflow, string transcript)
+    {
+        if (ActiveWorkflow != workflow) return;
+        History.Add(transcript, WorkflowType.TapTalk);
+        OnPropertyChanged(nameof(LastHistoryEntry));
+        CopyToClipboard(transcript);
+    }
+
+    /// <summary>Retries the newest kept recording in its mode (or plain dictation when that mode is gone).</summary>
+    public void RetryUnfinishedRecording(UnfinishedRecording? recording = null)
+    {
+        recording ??= UnfinishedRecordings.Latest;
+        if (recording is null) return;
+        var samples = UnfinishedRecordings.Samples(recording.Id);
+        if (samples is null)
+        {
+            UnfinishedRecordings.Delete(recording.Id);
+            return;
+        }
+        var type = IsWorkflowAvailable(recording.Workflow) ? recording.Workflow : WorkflowType.TapTalk;
+        if (!IsWorkflowAvailable(type))
+        {
+            Page = PopoverPage.Settings;
+            return;
+        }
+        ActiveWorkflow?.Reset();
+        _statusReset?.Cancel();
+        _workflowCleanup?.Cancel();
+        _activeLaunchSource = WorkflowLaunchSource.Manual;
+        _activePasteTarget = _lastPopoverPasteTarget;
+        _activeField = null;
+        PasteHint = null;
+        var workflow = new DictationWorkflow(type, new DictationContext(
+            SelectedModel.Id, Microphone, Settings.MicrophoneDeviceId, PostProcessor, Transcription, Rewriter,
+            Instruction, () => null, UnfinishedRecordings));
+        workflow.Output += text =>
+        {
+            UnfinishedRecordings.Delete(recording.Id);
+            HandleWorkflowOutput(workflow, text);
+        };
+        workflow.PhaseChanged += phase => HandleWorkflowPhaseChange(phase, workflow);
+        workflow.TranscriptKept += (transcript, _) =>
+        {
+            UnfinishedRecordings.Delete(recording.Id);
+            HandleKeptTranscript(workflow, transcript);
+        };
+        ActiveWorkflow = workflow;
+        Page = PopoverPage.Workflow;
+        _ = workflow.RetryAsync(samples);
+    }
+
     private void HandleWorkflowOutput(DictationWorkflow workflow, string dictated)
     {
         if (ActiveWorkflow != workflow) return;
         var text = dictated;
         // The AI modes shape their own paragraphs; word-for-word dictation gets them here.
-        if (Settings.AutomaticParagraphs && workflow.Type == WorkflowType.TapTalk)
+        if (Settings.AutomaticParagraphs && !NeedsLanguageModel(workflow.Type))
         {
-            text = TranscriptParagraphService.Format(text, TranscriptionSettings.Language);
+            text = TranscriptParagraphService.Format(text, TranscriptPostProcessor.ResolvedLanguage(TranscriptionSettings.Language, text));
         }
         History.Add(text, workflow.Type);
         OnPropertyChanged(nameof(LastHistoryEntry));
@@ -450,6 +555,8 @@ public sealed partial class AppState : ObservableObject
             if (_activeField is { } field)
             {
                 output = InsertionFitter.Fit(text, field.TextBefore, field.TextAfter);
+                // At the end of a field: a space after the dictation, so typing can go on right away.
+                output = InsertionFitter.AppendingSpaceAtFieldEnd(output, field.TextBefore, field.SelectedText, field.TextAfter);
             }
             else if (_lastPaste is { } last && _activePasteTarget?.Window == last.Window
                 && DateTime.UtcNow - last.At < LastPasteMemory && Hotkeys.IsRunning && Hotkeys.CountsClicks && Hotkeys.UserInput == last.UserInput)
@@ -465,7 +572,7 @@ public sealed partial class AppState : ObservableObject
             }
         }
         _lastPaste = null;
-        _ = PasteAtCursorAsync(output, _activePasteTarget);
+        _ = PasteAtCursorAsync(output, _activePasteTarget, Settings.PressesReturn(workflow.Type) && _activeLaunchSource == WorkflowLaunchSource.HotkeyBackground);
         ScheduleWhatsNewAfterDictation();
         if (_activeLaunchSource == WorkflowLaunchSource.HotkeyBackground) Page = PopoverPage.Main;
         ScheduleWorkflowCleanup(workflow, TimeSpan.FromSeconds(1.05));
@@ -556,17 +663,22 @@ public sealed partial class AppState : ObservableObject
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
-    /// <summary>Reads the target field in the background while recording starts; nothing is read when no setting needs it.</summary>
-    private void ReadActiveField()
+    /// <summary>
+    /// Reads the target field in the background while recording starts, and once more when it stops;
+    /// nothing is read when no setting needs it. <paramref name="keepPrevious"/> keeps the first read
+    /// when the second one fails.
+    /// </summary>
+    private void ReadActiveField(bool keepPrevious = false)
     {
         _fieldRead?.Cancel();
-        _activeField = null;
+        if (!keepPrevious) _activeField = null;
         if (!(Settings.FitToSurroundingText || Settings.AiSeesFieldContext) || _activePasteTarget is not { } target) return;
         var cancel = new CancellationTokenSource();
         _fieldRead = cancel;
         _ = FocusedFieldReader.ReadAsync(target.ProcessId, TimeSpan.FromMilliseconds(800)).ContinueWith(t =>
         {
             if (cancel.IsCancellationRequested || !t.IsCompletedSuccessfully) return;
+            if (keepPrevious && t.Result is null) return;
             _activeField = t.Result;
             if (t.Result is null) Log.Info($"Text around the cursor not readable in {target.ProcessName}");
         }, TaskScheduler.FromCurrentSynchronizationContext());
@@ -604,9 +716,19 @@ public sealed partial class AppState : ObservableObject
                 }
                 break;
             case HotkeyEventKind.Escape:
-                if (ActiveWorkflow is { IsRecording: true } recording && Settings.HotkeyMode == HotkeyMode.Toggle)
+                if (ActiveWorkflow is { } escaped && escaped.Phase is WorkflowPhase.Running)
                 {
-                    recording.Stop();
+                    if (escaped.IsRecording)
+                    {
+                        // In hold mode the keys still decide; Escape there ends the recording, too.
+                        escaped.Stop();
+                    }
+                    else
+                    {
+                        // Processing: cancelled quietly, nothing is pasted.
+                        Log.Info("Dictation cancelled with Escape");
+                        ResetCurrentWorkflow();
+                    }
                 }
                 break;
         }
@@ -619,6 +741,14 @@ public sealed partial class AppState : ObservableObject
         {
             // A second stop during transcription would cancel its result.
             if (active.IsRecording) active.Stop();
+            return;
+        }
+        // In hold mode a press while a dictation is still processing is ignored: starting anew would
+        // throw away the text that is about to be pasted.
+        if (Settings.HotkeyMode == HotkeyMode.Hold && ActiveWorkflow is { } running && running.Phase is WorkflowPhase.Running
+            && running.StartedByPress != hotkeyEvent.Press)
+        {
+            Log.Info("Shortcut pressed while a dictation is still running; ignored");
             return;
         }
 
@@ -721,7 +851,8 @@ public sealed partial class AppState : ObservableObject
     /// <see cref="AppSettings.RestoreClipboardAfterPaste"/> the previous clipboard comes back once the
     /// target app has read the text. When pasting is impossible, the text stays on the clipboard.
     /// </summary>
-    internal async Task PasteAtCursorAsync(string text, TargetApp? target)
+    /// <param name="pressReturn">Sends Enter after the paste, when the text arrived and the field is still the same.</param>
+    internal async Task PasteAtCursorAsync(string text, TargetApp? target, bool pressReturn = false)
     {
         if (IsPopoverShown)
         {
@@ -746,14 +877,14 @@ public sealed partial class AppState : ObservableObject
             {
                 if (foreground == target.ProcessId)
                 {
-                    await PerformPasteAsync(text);
+                    await PerformPasteAsync(text, pressReturn);
                     return;
                 }
                 target.Activate();
             }
             else if (foreground != 0 && foreground != (uint)Environment.ProcessId)
             {
-                await PerformPasteAsync(text);
+                await PerformPasteAsync(text, pressReturn);
                 return;
             }
             var delay = attempts switch { >= 16 => 15, >= 8 => 25, _ => 40 };
@@ -764,21 +895,60 @@ public sealed partial class AppState : ObservableObject
         PasteHint = "Der Text liegt in der Zwischenablage (Strg+V).";
     }
 
-    private async Task PerformPasteAsync(string text)
+    private async Task PerformPasteAsync(string text, bool pressReturn = false)
     {
         // Win or Alt of the shortcut may still be down; Win+Strg+V would open the sound panel.
         await InputSender.WaitForModifiersReleasedAsync(TimeSpan.FromSeconds(1.5));
         var foreground = TargetApp.CaptureForeground();
         _lastPaste = foreground is null ? null : (foreground.Window, text, DateTime.UtcNow, Hotkeys.UserInput);
+        var status = ActiveWorkflow?.Type;
+        var returnSent = false;
+        void SendReturnOnce()
+        {
+            if (returnSent || !pressReturn) return;
+            returnSent = true;
+            _ = PressReturnAfterPasteAsync(foreground);
+        }
+        void NotRead()
+        {
+            // The field did not take the paste: the text stays on the clipboard, and that is said.
+            PasteHint = "Der Text wurde nicht eingefügt und liegt in der Zwischenablage (Strg+V).";
+            Status = new TrayStatus.Failure(status);
+            ScheduleStatusReset(TimeSpan.FromSeconds(2.5));
+        }
         if (Settings.RestoreClipboardAfterPaste)
         {
-            Clipboard.Paste(text, InputSender.SendPaste);
+            Clipboard.Paste(text, InputSender.SendPaste, new ClipboardPasteService.PasteCallbacks(SendReturnOnce, NotRead));
         }
         else
         {
             Clipboard.Copy(text);
             InputSender.SendPaste();
+            // Without delayed rendering there is no read to wait for: a short pause instead.
+            if (pressReturn)
+            {
+                await Task.Delay(250);
+                SendReturnOnce();
+            }
         }
+    }
+
+    /// <summary>
+    /// Enter after the paste ("Enter nach Einfügen"), for chat apps. Only when the text was read,
+    /// after a short hold so the app has inserted it, and only into the same window and field:
+    /// an Enter into another window could send or confirm something else.
+    /// </summary>
+    private async Task PressReturnAfterPasteAsync(TargetApp? pastedInto)
+    {
+        await Task.Delay(180);
+        await InputSender.WaitForModifiersReleasedAsync(TimeSpan.FromSeconds(1));
+        var now = TargetApp.CaptureForeground();
+        if (pastedInto is null || now is null || now.Window != pastedInto.Window)
+        {
+            Log.Info("Window changed after the paste; no Enter");
+            return;
+        }
+        InputSender.SendReturn();
     }
 
     // MARK: - Popover
@@ -874,6 +1044,7 @@ public sealed partial class AppState : ObservableObject
         {
             foreach (var provider in AIProviders.All) ApiKeys.Delete(provider);
             History.Clear();
+            UnfinishedRecordings.Clear();
             Transcription.Unload();
             LaunchAtLoginService.SetEnabled(false);
             if (Directory.Exists(AppPaths.ModelsDirectory)) Directory.Delete(AppPaths.ModelsDirectory, recursive: true);

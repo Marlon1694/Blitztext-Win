@@ -45,6 +45,22 @@
                 </DockPanel>
             </Border>
 
+            <!-- A recording whose transcription failed -->
+            <Border Style="{StaticResource Notice}" Margin="0,0,0,14"
+                    Visibility="{Binding HasUnfinished, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="&#xE7BA;" Foreground="{DynamicResource Brush.AccentText}"
+                                   VerticalAlignment="Top" Margin="0,1,10,0" />
+                        <TextBlock Text="{Binding UnfinishedText}" Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text}" TextWrapping="Wrap" />
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                        <Button Style="{StaticResource Button.Subtle}" Content="Löschen" Click="OnDeleteUnfinished" Margin="0,0,8,0" />
+                        <Button Style="{StaticResource Button.Tonal}" Content="Erneut transkribieren" Click="OnRetryUnfinished" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- Update -->
             <Border Style="{StaticResource Notice}" Margin="0,0,0,14"
                     Visibility="{Binding ShowUpdate, Converter={StaticResource BoolToVis}}">

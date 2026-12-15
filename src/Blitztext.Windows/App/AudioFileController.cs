@@ -109,7 +109,7 @@ public sealed partial class AudioFileController(AppState appState) : ObservableO
 
     public async void Rewrite(WorkflowType newMode)
     {
-        if (_transcript.Length == 0 || !newMode.IsAiMode()) return;
+        if (_transcript.Length == 0 || appState.Instruction(newMode, _transcript) is not { } instruction) return;
         _task?.Cancel();
         var cancel = new CancellationTokenSource();
         _task = cancel;
@@ -117,7 +117,7 @@ public sealed partial class AudioFileController(AppState appState) : ObservableO
         Work($"{appState.DisplayName(newMode)} wird formuliert ...");
         try
         {
-            var rewritten = await appState.Rewriter.RewriteAsync(_transcript, appState.Instruction(newMode), cancel.Token);
+            var rewritten = await appState.Rewriter.RewriteAsync(_transcript, instruction.Text, cancel.Token, instruction.Purpose);
             if (cancel.IsCancellationRequested) return;
             Finish(TranscriptionQualityService.CleanedTranscript(rewritten), newMode);
         }

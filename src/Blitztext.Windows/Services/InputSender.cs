@@ -23,6 +23,7 @@ internal static class InputSender
     public const int VK_RMENU = 0xA5;
     public const int VK_ESCAPE = 0x1B;
     public const int VK_V = 0x56;
+    public const int VK_RETURN = 0x0D;
     /// <summary>
     /// An unassigned key. Pressed while Win or Alt is held, Windows no longer treats their
     /// release as "open Start" or "go to the menu bar" (the trick AutoHotkey uses).
@@ -62,6 +63,9 @@ internal static class InputSender
     /// <summary>Ctrl+V, as if typed.</summary>
     public static void SendPaste() =>
         Send([Key(VK_CONTROL, false), Key(VK_V, false), Key(VK_V, true), Key(VK_CONTROL, true)]);
+
+    /// <summary>Enter, as if typed: sends a chat message after the paste in modes set up for it.</summary>
+    public static void SendReturn() => Send([Key(VK_RETURN, false), Key(VK_RETURN, true)]);
 
     private static INPUT Key(int virtualKey, bool up)
     {

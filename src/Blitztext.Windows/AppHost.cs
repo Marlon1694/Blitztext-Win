@@ -73,7 +73,7 @@ public static class AppHost
         else if (!args.Contains("--autostart"))
         {
             // Started by hand: say where Blitztext lives now.
-            Tray.ShowBalloon("Blitztext läuft", $"{state.Hotkey(Core.Workflows.WorkflowType.TapTalk).DisplayLabel} halten und sprechen. Klick auf das Symbol öffnet Blitztext.");
+            Tray.ShowBalloon("Blitztext läuft", $"{state.Hotkey(Core.Workflows.WorkflowType.TapTalk)?.DisplayLabel ?? "Das Kürzel"} halten und sprechen. Klick auf das Symbol öffnet Blitztext.");
         }
     }
 
