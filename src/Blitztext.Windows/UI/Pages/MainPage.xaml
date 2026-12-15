@@ -215,6 +215,13 @@
         <Grid Margin="16,10">
             <TextBlock Text="{Binding VersionText}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource Button.Tonal}" Margin="0,0,8,0" Click="OnMeeting"
+                        ToolTip="Meeting aufnehmen oder auswerten: wer was gesagt hat, Entscheidungen und To-dos. Bleibt auf diesem PC.">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE716;" Foreground="{DynamicResource Brush.AccentText}" FontSize="12" Margin="0,0,6,0" />
+                        <TextBlock Text="Meeting" />
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource Button.Tonal}" Margin="0,0,8,0" Click="OnAudioFile"
                         ToolTip="Sprachmemo oder WhatsApp-Sprachnachricht transkribieren. Dateien lassen sich auch auf Blitztext.exe ziehen.">
                     <StackPanel Orientation="Horizontal">

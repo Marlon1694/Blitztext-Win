@@ -25,6 +25,8 @@ public partial class MainPage : UserControl
 
     private void OnAudioFile(object sender, RoutedEventArgs e) => App.RequestChooseAudioFile();
 
+    private void OnMeeting(object sender, RoutedEventArgs e) => App.Page = PopoverPage.Meeting;
+
     private void OnQuit(object sender, RoutedEventArgs e) => AppHost.Quit();
 
     private void OnDictate(object sender, RoutedEventArgs e) => App.StartWorkflow(WorkflowType.TapTalk);

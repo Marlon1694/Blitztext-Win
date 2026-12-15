@@ -1,3 +1,4 @@
+using Blitztext.Core.Meeting;
 using Blitztext.Core.Text;
 using SherpaOnnx;
 using Whisper.net;
@@ -61,7 +62,107 @@ public sealed class ParakeetEngine : ISpeechEngine
         return string.Join(' ', parts);
     }, cancellationToken);
 
+    /// <summary>
+    /// Words with their times in the recording, for meetings: the words are assigned to the
+    /// people by time. Long recordings are cut at quiet moments like a dictation.
+    /// </summary>
+    public Task<List<TimedWord>> TranscribeWordsAsync(float[] samples, CancellationToken cancellationToken) => Task.Run(() =>
+    {
+        var words = new List<TimedWord>();
+        foreach (var (start, length) in AudioChunker.Chunks(samples, SampleRate, MaxChunkSeconds))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var chunk = new float[length];
+            Array.Copy(samples, start, chunk, 0, length);
+            string[] tokens;
+            float[] times;
+            float[] durations;
+            lock (_lock)
+            {
+                using var stream = _recognizer.CreateStream();
+                stream.AcceptWaveform(SampleRate, chunk);
+                _recognizer.Decode(stream);
+                var result = stream.Result;
+                tokens = result.Tokens ?? [];
+                times = result.Timestamps ?? [];
+                durations = result.Durations ?? [];
+            }
+            var offset = start / (double)SampleRate;
+            var chunkEnd = offset + length / (double)SampleRate;
+            var timed = new List<(string, double, double)>(tokens.Length);
+            for (var index = 0; index < tokens.Length && index < times.Length; index++)
+            {
+                var tokenStart = offset + times[index];
+                var tokenEnd = index < durations.Length && durations[index] > 0
+                    ? tokenStart + durations[index]
+                    : index + 1 < times.Length ? offset + times[index + 1] : Math.Min(chunkEnd, tokenStart + 0.2);
+                timed.Add((tokens[index], tokenStart, Math.Max(tokenStart, tokenEnd)));
+            }
+            words.AddRange(TimedWord.Words(timed));
+        }
+        return words;
+    }, cancellationToken);
+
     public void Dispose() => _recognizer.Dispose();
+}
+
+/// <summary>
+/// "Who spoke when" for meetings, on this PC: pyannote segmentation, WeSpeaker voice
+/// embeddings and clustering through sherpa-onnx. The models download on first use.
+/// </summary>
+public sealed class SpeakerDiarizer(ModelStore store) : IDisposable
+{
+    private const int SampleRate = 16_000;
+    private OfflineSpeakerDiarization? _diarization;
+    private readonly object _lock = new();
+
+    public bool IsInstalled => LocalModelCatalog.SpeakerModels.All(store.IsInstalled);
+
+    /// <summary>Speaker turns in time order, numbered by first appearance (1, 2, ...).</summary>
+    public Task<List<SpeakerTurn>> TurnsAsync(float[] samples, CancellationToken cancellationToken) => Task.Run(() =>
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        OfflineSpeakerDiarizationSegment[] segments;
+        lock (_lock)
+        {
+            _diarization ??= Create();
+            segments = _diarization.Process(samples);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return SpeakerAlignment.Turns(segments.Select(s => (s.Speaker, (double)s.Start, (double)s.End)));
+    }, cancellationToken);
+
+    private OfflineSpeakerDiarization Create()
+    {
+        var config = new OfflineSpeakerDiarizationConfig();
+        config.Segmentation.Pyannote.Model = store.PathOf(LocalModelCatalog.SpeakerSegmentation, "model.onnx");
+        config.Segmentation.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+        config.Segmentation.Provider = "cpu";
+        config.Embedding.Model = store.PathOf(LocalModelCatalog.SpeakerEmbedding, LocalModelCatalog.SpeakerEmbedding.Files[0].Name);
+        config.Embedding.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+        config.Embedding.Provider = "cpu";
+        // The number of people is unknown: voices closer than the threshold are one person.
+        config.Clustering.NumClusters = -1;
+        config.Clustering.Threshold = 0.5f;
+        config.MinDurationOn = 0.3f;
+        config.MinDurationOff = 0.5f;
+        var diarization = new OfflineSpeakerDiarization(config);
+        if (diarization.SampleRate != SampleRate)
+        {
+            diarization.Dispose();
+            throw new LocalTranscriptionException("Das Modell für die Stimmerkennung erwartet eine andere Abtastrate.");
+        }
+        return diarization;
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            _diarization?.Dispose();
+            _diarization = null;
+        }
+    }
 }
 
 /// <summary>

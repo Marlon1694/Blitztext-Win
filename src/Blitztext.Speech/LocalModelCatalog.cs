@@ -4,6 +4,8 @@ public enum SpeechEngineKind
 {
     Parakeet,
     Whisper,
+    /// <summary>Models for telling the people of a meeting apart; not a speech model.</summary>
+    Speakers,
 }
 
 /// <summary>A file the model needs, with its size and SHA-256 when known.</summary>
@@ -99,6 +101,44 @@ public static class LocalModelCatalog
     };
 
     public static readonly IReadOnlyList<LocalModelInfo> All = [Parakeet, WhisperSmall, WhisperTurbo];
+
+    /// <summary>pyannote segmentation 3.0 (MIT) as ONNX for sherpa-onnx: where someone speaks.</summary>
+    public static readonly LocalModelInfo SpeakerSegmentation = new()
+    {
+        Id = "speaker-segmentation-pyannote-3.0",
+        DisplayName = "Sprecher-Segmentierung (pyannote 3.0)",
+        Engine = SpeechEngineKind.Speakers,
+        Rating = new LocalModelRating(1, 1, "7 MB", ""),
+        PageUrl = "https://huggingface.co/pyannote/segmentation-3.0",
+        Attribution = "pyannote segmentation 3.0, Copyright (c) 2022 CNRS, MIT-Lizenz, als ONNX-Export von sherpa-onnx.",
+        DownloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",
+        DownloadSize = 6_958_444,
+        DownloadChecksum = "sha256:24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488",
+        ArchiveFolder = "sherpa-onnx-pyannote-segmentation-3-0",
+        Files =
+        [
+            new ModelFile("model.onnx", 5_992_913, "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"),
+            new ModelFile("LICENSE", 1_061, "14d7016ad68e7394d6e6b78d96cc2ae431c905287b89674cfdf021e79e62b8ba"),
+        ],
+    };
+
+    /// <summary>WeSpeaker ResNet34-LM trained on VoxCeleb (CC BY 4.0): what each voice sounds like.</summary>
+    public static readonly LocalModelInfo SpeakerEmbedding = new()
+    {
+        Id = "speaker-embedding-wespeaker-resnet34",
+        DisplayName = "Stimmerkennung (WeSpeaker ResNet34)",
+        Engine = SpeechEngineKind.Speakers,
+        Rating = new LocalModelRating(1, 1, "27 MB", ""),
+        PageUrl = "https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM",
+        Attribution = "WeSpeaker ResNet34-LM (VoxCeleb), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), als ONNX-Export von sherpa-onnx.",
+        DownloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",
+        DownloadSize = 26_530_589,
+        DownloadChecksum = "sha256:ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b",
+        Files = [new ModelFile("wespeaker_en_voxceleb_resnet34_LM.onnx", 26_530_589)],
+    };
+
+    /// <summary>Both speaker models; meetings download them on first use.</summary>
+    public static readonly IReadOnlyList<LocalModelInfo> SpeakerModels = [SpeakerSegmentation, SpeakerEmbedding];
 
     public static string RecommendedModelId => Parakeet.Id;
 

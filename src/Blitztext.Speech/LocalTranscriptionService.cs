@@ -75,6 +75,21 @@ public sealed class LocalTranscriptionService(ModelStore store) : IDisposable
         }
     }
 
+    /// <summary>
+    /// Words with their times, for meetings. Always Parakeet: Whisper gives no reliable word
+    /// times, and one transcript of the whole meeting keeps the language stable.
+    /// </summary>
+    public async Task<List<Blitztext.Core.Meeting.TimedWord>> TranscribeWordsAsync(float[] samples, CancellationToken cancellationToken = default)
+    {
+        if (!store.IsInstalled(LocalModelCatalog.Parakeet))
+        {
+            throw new LocalTranscriptionException("Meetings brauchen das Sprachmodell Parakeet v3. Bitte in den Einstellungen unter Modelle laden.");
+        }
+        var engine = await EngineAsync(LocalModelCatalog.Parakeet.Id);
+        if (engine is not ParakeetEngine parakeet) throw new LocalTranscriptionException("Parakeet v3 konnte nicht geladen werden.");
+        return await parakeet.TranscribeWordsAsync(samples, cancellationToken);
+    }
+
     private Task<ISpeechEngine> EngineAsync(string modelId)
     {
         lock (_lock)

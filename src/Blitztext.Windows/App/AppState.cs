@@ -21,6 +21,7 @@ public enum PopoverPage
     History,
     AudioFile,
     WhatsNew,
+    Meeting,
 }
 
 /// <summary>What the tray icon and the recording pill show.</summary>
@@ -79,6 +80,7 @@ public sealed partial class AppState : ObservableObject
     public UnfinishedRecordingStore UnfinishedRecordings { get; }
     public UpdateService Updates { get; } = new();
     public AudioFileController AudioFile { get; }
+    public MeetingController Meetings { get; }
 
     [ObservableProperty] private PopoverPage _page = PopoverPage.Main;
     [ObservableProperty] private bool _isPopoverShown;
@@ -113,6 +115,7 @@ public sealed partial class AppState : ObservableObject
         UnfinishedRecordings = new UnfinishedRecordingStore(AppPaths.UnfinishedRecordingsDirectory, new DpapiProtector());
         UnfinishedRecordings.Changed += (_, _) => _ui.Post(_ => UnfinishedRevision++, null);
         AudioFile = new AudioFileController(this);
+        Meetings = new MeetingController(this);
 
         if (string.IsNullOrWhiteSpace(_settings.App.SelectedLocalTranscriptionModelName)
             || LocalModelCatalog.Find(_settings.App.SelectedLocalTranscriptionModelName) is null)
@@ -476,6 +479,7 @@ public sealed partial class AppState : ObservableObject
         _mute?.Cancel();
         _audioMuter.RestoreIfNeeded();
         ActiveWorkflow?.Reset();
+        Meetings.Shutdown();
         Clipboard.SettleNow();
         _settingsStore.Flush();
         Hotkeys.Dispose();
@@ -987,8 +991,9 @@ public sealed partial class AppState : ObservableObject
                 ResetCurrentWorkflow();
                 break;
             default:
-                // Keep a running file transcription visible for the next opening.
+                // Keep a running file transcription or meeting visible for the next opening.
                 if (Page == PopoverPage.AudioFile && AudioFile.IsWorking) break;
+                if (Page == PopoverPage.Meeting && (Meetings.IsRecording || Meetings.IsProcessing)) break;
                 if (ActiveWorkflow?.Phase.IsActive == true) break;
                 Page = PopoverPage.Main;
                 break;
@@ -1045,6 +1050,8 @@ public sealed partial class AppState : ObservableObject
             foreach (var provider in AIProviders.All) ApiKeys.Delete(provider);
             History.Clear();
             UnfinishedRecordings.Clear();
+            Meetings.Shutdown();
+            Meetings.Store.Clear();
             Transcription.Unload();
             LaunchAtLoginService.SetEnabled(false);
             if (Directory.Exists(AppPaths.ModelsDirectory)) Directory.Delete(AppPaths.ModelsDirectory, recursive: true);
