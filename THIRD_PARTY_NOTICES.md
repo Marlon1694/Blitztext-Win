@@ -13,6 +13,9 @@ It uses the following components. Speech models are downloaded on demand and are
 - **whisper.cpp / ggml** (https://github.com/ggml-org/whisper.cpp), MIT License, Copyright (c) 2023-2026 The ggml authors.
 - **OpenAI Whisper** models (https://github.com/openai/whisper), MIT License, Copyright (c) 2022 OpenAI, downloaded in the ggml format from https://huggingface.co/ggerganov/whisper.cpp.
 
+- **pyannote segmentation 3.0** (https://huggingface.co/pyannote/segmentation-3.0), MIT License, Copyright (c) 2022 CNRS. Used for meetings to find where each person speaks. Downloaded as the ONNX export published by the sherpa-onnx project (https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models); its LICENSE file is kept next to the model.
+- **WeSpeaker ResNet34-LM (VoxCeleb)** (https://github.com/wenet-e2e/wespeaker), Creative Commons Attribution 4.0 International (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Used for meetings to tell voices apart. Downloaded as the ONNX export published by the sherpa-onnx project (https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models).
+
 ## Audio
 
 - **NAudio** (https://github.com/naudio/NAudio), MIT License, Copyright (c) 2020 Mark Heath.

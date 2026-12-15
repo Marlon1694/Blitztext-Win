@@ -29,6 +29,8 @@ Dies ist eine Windows-Portierung von [Blitztext für macOS](https://github.com/c
 | **Blitztext $%&!** | `Strg + Alt + Win` | Frust zu einer ruhigen, wirksamen Nachricht |
 | **Blitztext :)** | `Alt + Win` | Text mit passenden Emojis |
 
+Dazu kommen **eigene Modi**: eigene Anweisung, Farbe und Tastenkürzel, z. B. „Als E-Mail“, „Antworten“, „Stichpunkte“ oder „Auf Englisch“ (Einstellungen > Modi > Eigene Modi). Sie arbeiten in der Sprache des Diktats und bearbeiten den Text, statt ihn zu beantworten.
+
 Die Reihenfolge beim Drücken ist egal: Kommt während der Aufnahme eine weitere Zusatztaste dazu, wechselt Blitztext in den passenden Modus. Wer `Strg + Win + →` für virtuelle Desktops nutzt, merkt nichts davon: Eine weitere Taste bricht die Aufnahme sofort ab. Jedes Kürzel lässt sich in den Einstellungen ändern (z. B. `Strg + Alt + D`, `F13` oder nur Zusatztasten wie `Strg + Umschalt`). **Halten** oder **Drücken** (einmal starten, nochmal oder `Esc` zum Stoppen) ist einstellbar.
 
 ## Funktionen
@@ -36,8 +38,12 @@ Die Reihenfolge beim Drücken ist egal: Kommt während der Aufnahme eine weitere
 - **Lokale Spracherkennung:** Parakeet v3 (NVIDIA Parakeet TDT 0.6B v3 über sherpa-onnx, schnell auf jeder CPU, 25 europäische Sprachen) oder OpenAI Whisper über whisper.cpp (Small oder Large v3 Turbo, rund 100 Sprachen). Beide erkennen die Sprache selbst.
 - **KI-Modi:** Blitztext+, $%&! und :) mit einem Modell-Anbieter deiner Wahl: OpenAI, Anthropic (Claude), Google Gemini, Mistral, OpenRouter oder ein lokaler Server wie **Ollama** oder **LM Studio** (dann bleibt alles auf dem PC).
 - **Passt sich an:** Leerzeichen und Groß-/Kleinschreibung folgen dem Text am Cursor, auch mitten im Satz. Blitztext liest dazu das Textfeld über UI Automation, Passwortfelder nie.
+- **Meetings:** Ein Meeting aufnehmen (Mikrofon und auf Wunsch PC-Ton, z. B. Teams oder Zoom) oder eine Audiodatei auswerten. Blitztext erkennt, wer was gesagt hat (du bist „Ich“, die anderen „Person 1“, „Person 2“ … zum Umbenennen), und schreibt mit einem Modell auf diesem PC (Ollama, LM Studio) eine Zusammenfassung mit Entscheidungen und To-dos. Kopieren oder als Markdown speichern. Braucht Parakeet v3.
+- **Zahlen, Uhrzeiten, E-Mail-Adressen:** „9 Uhr 30“ wird „9:30“, „drei Komma fünf Prozent“ wird „3,5 Prozent“, „max punkt meier at firma punkt de“ wird „max.meier@firma.de“. Auf Wunsch Schweizer Schreibweise (ss statt ß). Sprache „Automatisch“ erkennt Deutsch oder Englisch je Diktat.
+- **Enter nach dem Einfügen:** je Modus einstellbar, praktisch für Chats. Blitztext drückt Enter nur, wenn das Fenster noch dasselbe ist.
+- **Kein Diktat geht verloren:** Scheitert die Transkription oder ein KI-Schritt, bleibt die Aufnahme 24 Stunden verschlüsselt auf dem PC und lässt sich mit einem Klick erneut transkribieren. Leere oder versehentliche Aufnahmen (Stille, Rauschen, erfundene „Untertitel von …“) fügen nichts ein.
 - **Modus je App oder Website:** z. B. Outlook und Gmail immer Blitztext+, Slack mit Emojis, alles andere wortgenau.
-- **Aufnahme sichtbar:** Die lila Anzeige unten bewegt sich mit deiner Stimme, ein Klick stoppt die Aufnahme. Sie nimmt nie den Fokus.
+- **Aufnahme sichtbar:** Die lila Anzeige unten bewegt sich mit deiner Stimme, ein Klick stoppt die Aufnahme. Sie nimmt nie den Fokus, lässt sich an einen anderen Platz ziehen und per Rechtsklick für ein Diktat ausblenden.
 - **Ton aus beim Aufnehmen:** Musik oder Podcast sind stumm, solange du sprichst.
 - **Zwischenablage bleibt:** Das Diktat wird mit verzögerter Bereitstellung angeboten; sobald die Ziel-App es gelesen hat, kommt dein vorheriger Inhalt zurück. Der Verlauf der Windows-Zwischenablage (`Win + V`) übernimmt Diktate nicht.
 - **Sprachmemos und WhatsApp-Sprachnachrichten:** Audiodatei wählen (oder per „Öffnen mit“) und den Text bekommen, auf Wunsch mit Absätzen oder umgeschrieben.
@@ -64,11 +70,13 @@ Die Reihenfolge beim Drücken ist egal: Kommt während der Aufnahme eine weitere
 ```text
 Spracherkennung:   dein PC (Parakeet oder Whisper, CPU)
 KI-Modi:           dein Modell-Anbieter mit deinem API-Key, oder Ollama/LM Studio auf deinem PC
-Modell-Download:   GitHub (Parakeet) bzw. Hugging Face (Whisper), einmal pro Modell, mit Prüfsumme
+Modell-Download:   GitHub (Parakeet, Sprechermodelle) bzw. Hugging Face (Whisper), einmal pro Modell, mit Prüfsumme
+Meetings:          dein PC; Zusammenfassung nur mit Ollama/LM Studio auf deinem PC
 Update-Prüfung:    GitHub-Releases dieses Projekts (abschaltbar)
 ```
 
-- **Audio** wird nur im Arbeitsspeicher gehalten, nie gespeichert und nie gesendet.
+- **Audio** wird nur im Arbeitsspeicher gehalten und nie gesendet. Ausnahmen, beide mit Windows (DPAPI) für dein Konto verschlüsselt: Scheitert eine Transkription, bleibt die Aufnahme bis zu 24 Stunden (höchstens 5) zum erneuten Versuch. Eine Meeting-Aufnahme bleibt, bis sie ausgewertet ist, und wird danach gelöscht.
+- **Meetings** (Transkript, Namen, Zusammenfassung) liegen verschlüsselt in `%LOCALAPPDATA%\Blitztext\meetings`. Die Zusammenfassung schreibt nur ein Modell-Server auf diesem PC, nie ein Anbieter im Internet. Die beiden Sprechermodelle (rund 33 MB) lädt Blitztext beim ersten Meeting von GitHub.
 - **API-Keys** liegen in der Windows-Anmeldeinformationsverwaltung.
 - **Einstellungen** in `%APPDATA%\Blitztext`, **Verlauf, Modelle und Protokoll** in `%LOCALAPPDATA%\Blitztext`. Das Protokoll enthält nie diktierten Text.
 - Mit einem Modell-Anbieter im Internet geht der *erkannte Text* der KI-Modi an diesen Anbieter, nie die Sprache. Mit „KI-Modi sehen den Text am Cursor“ (standardmäßig aus) geht auch der Text rund um den Cursor mit.

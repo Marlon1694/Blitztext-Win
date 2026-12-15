@@ -1075,15 +1075,23 @@ public sealed partial class AppState : ObservableObject
 /// <summary>What changed in this release. Shown once per <see cref="Version"/>.</summary>
 public static class WhatsNew
 {
-    public const string Version = "1.0";
+    public const string Version = "1.1";
 
     public sealed record Item(string Glyph, string Title, string Detail);
 
     public static readonly Item[] Items =
     [
-        new("", "Blitztext Windows",
-            "Strg + Win halten, sprechen, loslassen. Die Spracherkennung läuft auf diesem PC, der Text landet direkt am Cursor."),
-        new("", "Aufnahme sichtbar",
-            "Unten am Bildschirm zeigt eine kleine lila Anzeige, dass Blitztext zuhört. Sie bewegt sich mit deiner Stimme, ein Klick stoppt die Aufnahme."),
+        new("\uE716", "Meetings",
+            "Meeting aufnehmen (Mikrofon und PC-Ton) oder eine Audiodatei auswerten: wer was gesagt hat, eine Zusammenfassung mit Entscheidungen und To-dos. Alles bleibt auf diesem PC, verschlüsselt."),
+        new("\uE710", "Eigene Modi",
+            "Lege eigene Modi mit eigener Anweisung, Farbe und Tastenkürzel an, z. B. „Auf Englisch“ oder „Stichpunkte“. Vorlagen helfen beim Start."),
+        new("\uE751", "Enter nach dem Einfügen",
+            "Für Chats wie Slack oder Teams: Blitztext drückt nach dem Einfügen Enter, je Modus einstellbar."),
+        new("\uE81C", "Kein Diktat geht verloren",
+            "Scheitert die Transkription, behält Blitztext die Aufnahme 24 Stunden verschlüsselt auf diesem PC. Ein Klick transkribiert sie erneut."),
+        new("\uE8D2", "Genauer bei Zahlen, Uhrzeiten und E-Mail-Adressen",
+            "„9 Uhr 30“, „drei Komma fünf Prozent“ oder „max punkt muster at firma punkt de“ werden richtig geschrieben. Dazu Schweizer Schreibweise ohne ß und Sprache „Automatisch“."),
+        new("\uE7C3", "Die Anzeige lässt sich verschieben",
+            "Zieh die lila Anzeige an einen anderen Platz. Rechtsklick blendet sie für ein Diktat aus oder setzt die Position zurück. Leere oder versehentliche Aufnahmen fügen nichts mehr ein."),
     ];
 }
